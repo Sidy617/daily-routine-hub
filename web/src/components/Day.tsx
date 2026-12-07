@@ -118,6 +118,7 @@ function TaskText({ task }: { task: Task }) {
     <>
       <span className={cn('block text-body transition-colors', task.status === 'done' ? 'text-ink-2 line-through decoration-ink-2/50' : 'text-ink')}>{task.text}</span>
       {task.note && <span className="mt-0.5 block text-sub text-ink-2">{task.note}</span>}
+      {task.effort_size && <span className="title-case mt-1 inline-flex rounded-full bg-fill px-2 py-0.5 text-cap text-ink-2">{task.effort_size}</span>}
     </>
   );
 }

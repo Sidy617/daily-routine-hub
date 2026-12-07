@@ -2,13 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import { addTask, deleteTask, saveReview, updateTask } from '@/lib/api';
 import { useAutosave } from '@/lib/hooks';
 import { blockNow } from '@/lib/now';
-import type { FullDay, Status, Task } from '@/lib/types';
+import type { FullDay, Status, Task, TaskEffortSize } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { Button } from './ui/button';
 import { Input, Label, Textarea } from './ui/field';
 import { Sheet } from './ui/sheet';
 import { toast } from './ui/toast';
 import { Segment } from './Segment';
+import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from './ui/menu';
 
 /** Quick add: type, pick the block (the one on now is chosen for you), Enter. Stays open for the next one. */
 export function AddSheet({
@@ -107,6 +108,7 @@ export function TaskSheet({ task, onClose, onSaved, onDeleted }: { task: Task | 
   const [text, setText] = useState('');
   const [status, setStatus] = useState<Status>('todo');
   const [note, setNote] = useState('');
+  const [effortSize, setEffortSize] = useState<TaskEffortSize | null>(null);
   const [sure, setSure] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -115,11 +117,12 @@ export function TaskSheet({ task, onClose, onSaved, onDeleted }: { task: Task | 
       setText(task.text);
       setStatus(task.status);
       setNote(task.note);
+      setEffortSize(task.effort_size ?? null);
       setSure(false);
     }
   }, [task]);
 
-  const changed = !!task && (text.trim() !== task.text || status !== task.status || note.trim() !== task.note);
+  const changed = !!task && (text.trim() !== task.text || status !== task.status || note.trim() !== task.note || effortSize !== (task.effort_size ?? null));
 
   async function save() {
     if (!task) return;
@@ -127,7 +130,7 @@ export function TaskSheet({ task, onClose, onSaved, onDeleted }: { task: Task | 
     if (!text.trim()) return;
     setBusy(true);
     try {
-      const patch = { text: text.trim(), status, note: note.trim() };
+      const patch = { text: text.trim(), status, note: note.trim(), effort_size: effortSize };
       await updateTask(task.id, patch);
       onSaved({ ...task, ...patch });
       onClose();
@@ -171,6 +174,32 @@ export function TaskSheet({ task, onClose, onSaved, onDeleted }: { task: Task | 
     >
       <div className="space-y-4 pb-2">
         <Input value={text} maxLength={200} onChange={(e) => setText(e.target.value)} aria-label="Task" />
+        <div className="flex min-h-10 items-center justify-between gap-3">
+          <div>
+            <Label>Effort size</Label>
+            <p className="text-sub text-ink-2">How much work it takes</p>
+          </div>
+          <Menu>
+            <MenuTrigger asChild>
+              <Button type="button" variant="plain" size="md" className="title-case" aria-label={`Effort size: ${effortSize ?? 'not set'}`}>
+                {effortSize ?? 'Set size'}
+              </Button>
+            </MenuTrigger>
+            <MenuContent>
+              {(['small', 'medium', 'large'] as const).map((size) => (
+                <MenuItem key={size} className="title-case" onSelect={() => setEffortSize(size)}>
+                  {size}
+                </MenuItem>
+              ))}
+              {effortSize && (
+                <>
+                  <MenuSeparator />
+                  <MenuItem onSelect={() => setEffortSize(null)}>Clear size</MenuItem>
+                </>
+              )}
+            </MenuContent>
+          </Menu>
+        </div>
         <Segment
           label="Status"
           value={status}
