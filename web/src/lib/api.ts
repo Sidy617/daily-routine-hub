@@ -282,7 +282,7 @@ export async function getNotifications(): Promise<AppNotification[]> {
   const rows = must(
     await db
       .from('notifications')
-      .select('id,recipient_id,actor_id,post_id,kind,created_at,read_at,actor:profiles!notifications_actor_fkey(id,name,colour,photo_url,avatar),post:posts(id,body,kind,parent_id)')
+      .select('id,recipient_id,actor_id,post_id,kind,created_at,read_at,actor:profiles!notifications_actor_id_fkey(id,name,colour,photo_url,avatar),post:posts(id,body,kind,parent_id)')
       .order('created_at', { ascending: false })
       .limit(50),
   ) as unknown as (Omit<AppNotification, 'actor' | 'post'> & {

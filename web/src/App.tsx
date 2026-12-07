@@ -10,6 +10,7 @@ import { cn } from './lib/utils';
 import { applyTheme } from './themes';
 import { Avatar, HereDot } from './components/Avatar';
 import { Brand } from './components/Brand';
+import { NotificationCenter } from './components/NotificationCenter';
 import { Wallpaper } from './components/Wallpaper';
 import { GlassTabBar } from './components/ui/glass-tab-bar';
 import { Toaster } from './components/ui/toast';
@@ -234,6 +235,8 @@ function Shell() {
           </a>
         </div>
       </aside>
+
+      <NotificationCenter />
 
       <AnimatePresence mode="wait" initial={false}>
         <motion.div key={key} exit={{ opacity: 0, y: -6, transition: { duration: 0.14 } }}>
