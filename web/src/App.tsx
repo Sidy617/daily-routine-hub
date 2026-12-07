@@ -13,7 +13,7 @@ import { Brand } from './components/Brand';
 import { NotificationCenter } from './components/NotificationCenter';
 import { Wallpaper } from './components/Wallpaper';
 import { GlassTabBar } from './components/ui/glass-tab-bar';
-import { Toaster } from './components/ui/toast';
+import { Toaster, toast } from './components/ui/toast';
 import { Button } from './components/ui/button';
 import { SignIn } from './screens/SignIn';
 import { Today } from './screens/Today';
@@ -37,11 +37,27 @@ function rememberInvite() {
   const url = new URL(window.location.href);
   const code = url.searchParams.get('join');
   if (!code) return;
+  let stored = false;
   try {
     localStorage.setItem('join', code);
+    stored = true;
   } catch {
-    // without storage they paste the link on the team step instead
+    // Keep the query in the address bar and let the signed-in load consume it.
   }
+  if (stored) {
+    url.searchParams.delete('join');
+    window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+  }
+}
+
+function clearRememberedInvite() {
+  try {
+    localStorage.removeItem('join');
+  } catch {
+    // The URL is cleared below as well.
+  }
+  const url = new URL(window.location.href);
+  if (!url.searchParams.has('join')) return;
   url.searchParams.delete('join');
   window.history.replaceState(null, '', url.pathname + url.search + url.hash);
 }
@@ -88,23 +104,28 @@ function Shell() {
       let code: string | null = null;
       let joinedTeamId: string | null = null;
       try {
-        code = localStorage.getItem('join');
+        code = localStorage.getItem('join') || new URL(window.location.href).searchParams.get('join');
       } catch {
-        code = null;
+        code = new URL(window.location.href).searchParams.get('join');
       }
       if (code) {
         try {
-          joinedTeamId = await joinTeam(code);
+          const result = await joinTeam(code);
+          joinedTeamId = result.teamId;
           try {
-            localStorage.setItem(`active-team:${userId}`, joinedTeamId);
+            localStorage.setItem(`active-team:${userId}`, result.teamId);
           } catch {
             // The invite still selects the team for this load.
           }
-        } finally {
-          try {
-            localStorage.removeItem('join');
-          } catch {
-            // nothing to clear
+          toast(result.alreadyMember ? `You're already on ${result.teamName}` : `You're now on ${result.teamName}`);
+          clearRememberedInvite();
+        } catch (inviteError) {
+          const message = (inviteError as Error).message || '';
+          if (message.toLowerCase().includes('invite not found')) {
+            clearRememberedInvite();
+            toast('That invite link has expired or changed. Ask for a new one.', true);
+          } else {
+            throw inviteError;
           }
         }
       }
@@ -116,7 +137,7 @@ function Shell() {
           preferredTeamId = null;
         }
       }
-      const [profile, team, blocks] = await Promise.all([getProfile(userId), myTeam(userId, preferredTeamId ?? undefined), getBlocks(userId)]);
+      const [profile, team, blocks] = await Promise.all([getProfile(userId), myTeam(preferredTeamId ?? undefined), getBlocks(userId)]);
       if (!profile) throw new Error('Your profile is missing. Sign out and in again.');
       const people = team ? await teamPeople(team.id) : [];
       const membership = people.find((p) => p.id === userId);
@@ -179,7 +200,7 @@ function Shell() {
   if (route.name === 'team') {
     tab = 'team';
     key = 'team';
-    screen = <TeamScreen me={me} team={team} people={people} view={route.view} here={here} postId={route.postId} />;
+    screen = <TeamScreen me={me} team={team} people={people} view={route.view} here={here} postId={route.postId} onRecapEnabledChanged={(enabled) => setCtx({ ...ctx, team: { ...team, weekly_recap_enabled: enabled } })} />;
   } else if (route.name === 'person') {
     const person = people.find((p) => p.id === route.id);
     tab = person?.id === me.id ? 'me' : 'team';

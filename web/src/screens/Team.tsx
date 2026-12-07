@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
-import { ChevronLeft, ChevronRight, Copy, Lock, Share2, UserPlus } from 'lucide-react';
-import { blockTotals, dayTotals, removeTeamMember, reviewsOn, rotateTeamInvite, teamInviteCode, teamLinesOn } from '@/lib/api';
+import { ChevronLeft, ChevronRight, Copy, Lock, Settings2, Share2 } from 'lucide-react';
+import { blockTotals, dayTotals, removeTeamMember, reviewsOn, rotateTeamInvite, setTeamRecapEnabled, teamInviteCode, teamLinesOn } from '@/lib/api';
 import { latestAims } from '@/lib/board';
 import { addDays, addMonths, clock, monthLabel, monthStart, rangeLabel, shortDay, todayISO, weekDays, weekStart } from '@/lib/dates';
 import { personStyle } from '@/lib/colours';
@@ -18,15 +18,16 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/field';
 import { GlassTabs, GlassTabsList, GlassTabsTrigger } from '@/components/ui/glass-tabs';
 import { Sheet } from '@/components/ui/sheet';
+import { Switch } from '@/components/ui/switch';
 import { toast } from '@/components/ui/toast';
 
 import { canSee } from '@/lib/people';
 
-export function TeamScreen({ me, team, people, view, here, postId }: { me: Profile; team: Team; people: Profile[]; view: 'day' | 'board' | 'week'; here: Set<string>; postId?: string }) {
+export function TeamScreen({ me, team, people, view, here, postId, onRecapEnabledChanged }: { me: Profile; team: Team; people: Profile[]; view: 'day' | 'board' | 'week'; here: Set<string>; postId?: string; onRecapEnabledChanged: (enabled: boolean) => void }) {
   const [invite, setInvite] = useState(false);
   const [teamPeople, setTeamPeople] = useState(people);
   useEffect(() => setTeamPeople(people), [people]);
-  const owner = me.team_role === 'owner' && !team.is_personal;
+  const owner = me.team_role === 'owner';
   const sharing = teamPeople.filter((p) => canSee(p, me)).length;
   return (
     <Screen>
@@ -34,7 +35,7 @@ export function TeamScreen({ me, team, people, view, here, postId }: { me: Profi
         eyebrow={`${teamPeople.length} ${teamPeople.length === 1 ? 'person' : 'people'}, ${sharing} sharing`}
         title={team.name}
         right={
-          owner && <Button variant="glass" size="icon" aria-label="Manage team" onClick={() => setInvite(true)}><UserPlus /></Button>
+          owner && <Button variant="glass" size="icon" aria-label={team.is_personal ? 'Manage space' : 'Manage team'} onClick={() => setInvite(true)}><Settings2 /></Button>
         }
       />
       <GlassTabs value={view} onValueChange={(v) => go(v === 'day' ? '/team' : `/team/${v}`)}>
@@ -47,7 +48,7 @@ export function TeamScreen({ me, team, people, view, here, postId }: { me: Profi
       {view === 'day' && <TeamToday me={me} team={team} people={teamPeople} here={here} />}
       {view === 'board' && <Board me={me} team={team} people={teamPeople} here={here} openPostId={postId} />}
       {view === 'week' && <TeamWeek me={me} people={teamPeople} />}
-      <InviteSheet open={invite} onOpenChange={setInvite} team={team} people={teamPeople} onMemberRemoved={(id) => setTeamPeople((current) => current.filter((p) => p.id !== id))} />
+      <InviteSheet open={invite} onOpenChange={setInvite} team={team} people={teamPeople} onMemberRemoved={(id) => setTeamPeople((current) => current.filter((p) => p.id !== id))} onRecapEnabledChanged={onRecapEnabledChanged} />
     </Screen>
   );
 }
@@ -291,15 +292,28 @@ function Compare({ me, people, anchor }: { me: Profile; people: Profile[]; ancho
   );
 }
 
-function InviteSheet({ open, onOpenChange, team, people, onMemberRemoved }: { open: boolean; onOpenChange: (o: boolean) => void; team: Team; people: Profile[]; onMemberRemoved: (id: string) => void }) {
+function InviteSheet({ open, onOpenChange, team, people, onMemberRemoved, onRecapEnabledChanged }: { open: boolean; onOpenChange: (o: boolean) => void; team: Team; people: Profile[]; onMemberRemoved: (id: string) => void; onRecapEnabledChanged: (enabled: boolean) => void }) {
   const [code, setCode] = useState('');
   const [removing, setRemoving] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [recapEnabled, setRecapEnabled] = useState(team.weekly_recap_enabled);
   useEffect(() => {
-    if (open) teamInviteCode(team.id).then(setCode).catch(() => toast('Could not load the invite link.', true));
-  }, [open, team.id]);
+    if (open && !team.is_personal) teamInviteCode(team.id).then(setCode).catch(() => toast('Could not load the invite link.', true));
+  }, [open, team.id, team.is_personal]);
+  useEffect(() => setRecapEnabled(team.weekly_recap_enabled), [team.weekly_recap_enabled]);
   const link = `${window.location.origin}${window.location.pathname}?join=${code}`;
   const canShare = typeof navigator.share === 'function';
+  async function toggleRecap(enabled: boolean) {
+    setRecapEnabled(enabled);
+    try {
+      await setTeamRecapEnabled(team.id, enabled);
+      onRecapEnabledChanged(enabled);
+      toast(enabled ? 'Weekly recap turned on' : 'Weekly recap turned off');
+    } catch {
+      setRecapEnabled(!enabled);
+      toast('Recap setting not saved. Check your connection.', true);
+    }
+  }
   async function rotate() {
     setBusy(true);
     try {
@@ -315,7 +329,7 @@ function InviteSheet({ open, onOpenChange, team, people, onMemberRemoved }: { op
     <Sheet
       open={open}
       onOpenChange={onOpenChange}
-      title={`Invite to ${team.name}`}
+      title={team.is_personal ? 'Manage your space' : 'Manage team'}
       right={
         <Button variant="plain" size="bare" className="font-semibold" onClick={() => onOpenChange(false)}>
           Done
@@ -323,51 +337,64 @@ function InviteSheet({ open, onOpenChange, team, people, onMemberRemoved }: { op
       }
     >
       <div className="flex flex-col items-center gap-4 pb-2 text-center">
-        <AvatarCircles people={people} max={6} size={44} />
-        <p className="text-sub text-ink-2">People with this invite can join {team.name} after signing in.</p>
-        <Input readOnly value={link} onFocus={(e) => e.currentTarget.select()} className="tabular text-center text-sub" aria-label="Invite link" />
-        <Button variant="plain" size="bare" className="font-semibold" disabled={busy || !code} onClick={rotate}>Change invite link</Button>
-        <ul className="w-full divide-y divide-line text-left">
-          {people.map((p) => (
-            <li key={p.id} className="flex items-center gap-3 py-2">
-              <Avatar person={p} size={34} />
-              <span className="min-w-0 flex-1 truncate text-body">{p.name}</span>
-              {p.team_role === 'owner' ? <span className="text-sub text-ink-2">Owner</span> : removing === p.id ? (
-                <>
-                  <Button variant="quiet" size="sm" disabled={busy} onClick={async () => {
-                    setBusy(true);
-                    try { await removeTeamMember(team.id, p.id); onMemberRemoved(p.id); setRemoving(null); toast('Member removed'); }
-                    catch { toast('Could not remove member.', true); }
-                    finally { setBusy(false); }
-                  }}>Confirm</Button>
-                  <Button variant="plain" size="sm" onClick={() => setRemoving(null)}>Cancel</Button>
-                </>
-              ) : <Button variant="plain" size="sm" onClick={() => setRemoving(p.id)}>Remove</Button>}
-            </li>
-          ))}
-        </ul>
-        <div className="grid w-full grid-cols-2 gap-2">
-          <Button
-            variant="quiet"
-            size="lg"
-            onClick={() =>
-              navigator.clipboard
-                .writeText(link)
-                .then(() => toast('Link copied'))
-                .catch(() => toast('Could not copy. Select the link and copy it.', true))
-            }
-          >
-            <Copy /> Copy
-          </Button>
-          <Button
-            variant="tint"
-            size="lg"
-            disabled={!canShare}
-            onClick={() => navigator.share?.({ title: `Join ${team.name}`, text: `Join ${team.name} on Routine`, url: link }).catch(() => undefined)}
-          >
-            <Share2 /> Share
-          </Button>
+        <div className="flex min-h-12 w-full items-center gap-3 rounded-[16px] bg-fill px-4 py-3 text-left">
+          <span className="min-w-0 flex-1">
+            <span className="block text-body font-semibold">Weekly recap</span>
+            <span className="block text-sub text-ink-2">A summary of last week’s tracked days</span>
+          </span>
+          <Switch aria-label="Weekly recap" checked={recapEnabled} disabled={busy} onCheckedChange={toggleRecap} />
         </div>
+        {!team.is_personal && <>
+          <div className="w-full">
+            <AvatarCircles people={people} max={6} size={44} />
+            <p className="mt-3 text-sub text-ink-2">People with this invite can join {team.name} after signing in.</p>
+          </div>
+          <Input readOnly value={link} onFocus={(e) => e.currentTarget.select()} className="tabular text-center text-sub" aria-label="Invite link" />
+          <Button variant="plain" size="bare" className="font-semibold" disabled={busy || !code} onClick={rotate}>Change invite link</Button>
+          <ul className="w-full divide-y divide-line text-left">
+            {people.map((p) => (
+              <li key={p.id} className="flex items-center gap-3 py-2">
+                <Avatar person={p} size={34} />
+                <span className="min-w-0 flex-1 truncate text-body">{p.name}</span>
+                {p.team_role === 'owner' ? <span className="text-sub text-ink-2">Owner</span> : removing === p.id ? (
+                  <>
+                    <Button variant="quiet" size="sm" disabled={busy} onClick={async () => {
+                      setBusy(true);
+                      try { await removeTeamMember(team.id, p.id); onMemberRemoved(p.id); setRemoving(null); toast('Member removed'); }
+                      catch { toast('Could not remove member.', true); }
+                      finally { setBusy(false); }
+                    }}>Confirm</Button>
+                    <Button variant="plain" size="sm" onClick={() => setRemoving(null)}>Cancel</Button>
+                  </>
+                ) : <Button variant="plain" size="sm" onClick={() => setRemoving(p.id)}>Remove</Button>}
+              </li>
+            ))}
+          </ul>
+          <div className="grid w-full grid-cols-2 gap-2">
+            <Button
+              variant="quiet"
+              size="lg"
+              onClick={() =>
+                navigator.clipboard
+                  .writeText(link)
+                  .then(() => toast('Link copied'))
+                  .catch(() => toast('Could not copy. Select the link and copy it.', true))
+              }
+            >
+              <Copy /> Copy
+            </Button>
+            <Button
+              variant="tint"
+              size="lg"
+              disabled={!canShare}
+              onClick={() => navigator.share?.({ title: `Join ${team.name}`, text: `Join ${team.name} on Routine`, url: link }).catch((error: unknown) => {
+                if ((error as Error).name !== 'AbortError') toast('Could not share the invite. Copy the link instead.', true);
+              })}
+            >
+              <Share2 /> Share
+            </Button>
+          </div>
+        </>}
       </div>
     </Sheet>
   );

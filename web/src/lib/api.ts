@@ -23,11 +23,9 @@ export async function updateProfile(id: string, patch: Partial<Omit<Profile, 'id
   must(await db.from('profiles').update(patch).eq('id', id));
 }
 
-export async function myTeam(userId: string, preferredTeamId?: string): Promise<Team | null> {
-  let query = db.from('team_members').select('teams(id,name,created_by,is_personal)').eq('user_id', userId).order('joined_at');
-  if (preferredTeamId) query = query.eq('team_id', preferredTeamId);
-  const rows = must(await query.limit(1)) as unknown as { teams: Team | null }[];
-  return rows[0]?.teams ?? null;
+export async function myTeam(preferredTeamId?: string): Promise<Team | null> {
+  const rows = must(await db.rpc('my_team_summary', { preferred_id: preferredTeamId ?? null })) as Team[];
+  return rows[0] ?? null;
 }
 
 export async function teamPeople(teamId: string): Promise<Profile[]> {
@@ -37,8 +35,11 @@ export async function teamPeople(teamId: string): Promise<Profile[]> {
   return rows.flatMap((r) => (r.profiles ? [{ ...r.profiles, share_progress: r.share_progress, show_on_login: false, team_role: r.role }] : []));
 }
 
-export async function joinTeam(code: string): Promise<string> {
-  return must(await db.rpc('join_team', { code }));
+export async function joinTeam(code: string): Promise<{ teamId: string; teamName: string; alreadyMember: boolean }> {
+  const rows = must(await db.rpc('accept_team_invite', { code })) as { team_id: string; team_name: string; already_member: boolean }[];
+  const result = rows[0];
+  if (!result) throw new Error('Invite link did not return a team. Try again or ask for a new link.');
+  return { teamId: result.team_id, teamName: result.team_name, alreadyMember: result.already_member };
 }
 
 export async function createTeam(name: string) {
@@ -63,6 +64,10 @@ export async function rotateTeamInvite(teamId: string): Promise<string> {
 
 export async function removeTeamMember(teamId: string, userId: string) {
   must(await db.rpc('remove_team_member', { t: teamId, member: userId }));
+}
+
+export async function setTeamRecapEnabled(teamId: string, enabled: boolean) {
+  must(await db.rpc('set_team_recap_enabled', { t: teamId, enabled }));
 }
 
 /** The public sign-in page's faces: members of teams shown there who allow it. */
