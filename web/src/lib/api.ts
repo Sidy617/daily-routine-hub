@@ -184,7 +184,7 @@ export async function addTask(dayId: string, blockId: string, text: string, posi
   return must(await db.from('tasks').insert({ day_id: dayId, day_block_id: blockId, text, position }).select('*').single());
 }
 
-export async function updateTask(id: string, patch: Partial<Pick<Task, 'text' | 'status' | 'note'>>) {
+export async function updateTask(id: string, patch: Partial<Pick<Task, 'text' | 'status' | 'note' | 'effort_size'>>) {
   must(await db.from('tasks').update(patch).eq('id', id));
 }
 
@@ -330,6 +330,7 @@ export interface Unfinished {
   text: string;
   note: string;
   block: string;
+  effort_size: Task['effort_size'];
 }
 
 /** Tasks I left not done on a date, with the name of their block. */
@@ -337,14 +338,15 @@ export async function unfinishedOn(userId: string, date: string): Promise<Unfini
   const day = must(await db.from('days').select('id').eq('user_id', userId).eq('date', date).maybeSingle()) as { id: string } | null;
   if (!day) return [];
   const [tasks, blocks] = await Promise.all([
-    db.from('tasks').select('text,note,status,day_block_id,position').eq('day_id', day.id).neq('status', 'done').order('position'),
+    db.from('tasks').select('text,note,status,day_block_id,position,effort_size').eq('day_id', day.id).neq('status', 'done').order('position'),
     db.from('day_blocks').select('id,name').eq('day_id', day.id),
   ]);
   const names = new Map((must(blocks) as { id: string; name: string }[]).map((b) => [b.id, b.name]));
-  return (must(tasks) as (Pick<Task, 'text' | 'note' | 'day_block_id'> & { status: Status })[]).map((t) => ({
+  return (must(tasks) as (Pick<Task, 'text' | 'note' | 'day_block_id' | 'effort_size'> & { status: Status })[]).map((t) => ({
     text: t.text,
     note: t.note,
     block: names.get(t.day_block_id) ?? '',
+    effort_size: t.effort_size,
   }));
 }
 
@@ -357,6 +359,7 @@ export async function bringOver(full: FullDay, items: Unfinished[]): Promise<Tas
     day_block_id: byName.get(t.block.trim().toLowerCase()) ?? full.blocks[0].id,
     text: t.text,
     note: t.note,
+    effort_size: t.effort_size,
     position: 100 + i,
   }));
   return must(await db.from('tasks').insert(rows).select('*')) as Task[];

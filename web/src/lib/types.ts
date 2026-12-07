@@ -1,4 +1,5 @@
 export type Status = 'todo' | 'half' | 'done';
+export type TaskEffortSize = 'small' | 'medium' | 'large';
 
 export interface Profile {
   id: string;
@@ -73,6 +74,7 @@ export interface Task {
   text: string;
   status: Status;
   note: string;
+  effort_size?: TaskEffortSize | null;
   position: number;
 }
 
