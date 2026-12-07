@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils';
 import { Brand } from '@/components/Brand';
 import { Button } from '@/components/ui/button';
 import { Input, Label } from '@/components/ui/field';
+import { toast } from '@/components/ui/toast';
 
 /** First run, one question at a time: team, sharing, then the shape of the day. */
 export function Setup({ profile, team, hasBlocks, onDone }: { profile: Profile; team: Team | null; hasBlocks: boolean; onDone: () => void }) {
@@ -64,7 +65,18 @@ function TeamStep({ profile, onDone }: { profile: Profile; onDone: () => void })
         onSubmit={(e) => {
           e.preventDefault();
           run(async () => {
-            const teamId = mode === 'private' ? await createPersonalSpace() : mode === 'create' ? await createTeam(name.trim()) : await joinTeam(code);
+            let teamId: string;
+            if (mode === 'private') {
+              teamId = await createPersonalSpace();
+              toast('Your private space is ready');
+            } else if (mode === 'create') {
+              teamId = await createTeam(name.trim());
+              toast('Your team is ready');
+            } else {
+              const result = await joinTeam(code);
+              teamId = result.teamId;
+              toast(result.alreadyMember ? `You're already on ${result.teamName}` : `You're now on ${result.teamName}`);
+            }
             try {
               localStorage.setItem(`active-team:${profile.id}`, teamId);
             } catch {

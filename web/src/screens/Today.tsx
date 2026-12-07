@@ -17,6 +17,7 @@ import { LargeTitle, Screen, stagger } from '@/components/Screen';
 import { PostSheet } from '@/components/Board';
 import { Segment } from '@/components/Segment';
 import { ShareButton } from '@/components/ShareCard';
+import { WeeklyRecap } from '@/components/WeeklyRecap';
 import { Button } from '@/components/ui/button';
 import { Sheet } from '@/components/ui/sheet';
 import { toast } from '@/components/ui/toast';
@@ -153,6 +154,7 @@ export function Today({ me, team, people, date }: { me: Profile; team: Team; peo
       {full && (
         <motion.div variants={stagger.container} initial="initial" animate="animate" className="flex flex-col gap-3">
           {isToday && <NowCard full={full} />}
+          {isToday && <WeeklyRecap meId={me.id} team={team} isToday={isToday} />}
 
           {isToday && carryItems.length > 0 && !carryGone && (
             <motion.section variants={stagger.item} className="glass flex items-center gap-3 rounded-card p-3 pl-4">

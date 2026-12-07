@@ -44,6 +44,7 @@ export interface Team {
   name: string;
   created_by: string | null;
   is_personal: boolean;
+  weekly_recap_enabled: boolean;
 }
 
 export interface Block {
