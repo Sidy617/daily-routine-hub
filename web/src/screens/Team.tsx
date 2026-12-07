@@ -11,7 +11,6 @@ import { compare, mostMissed, pct, score, sumTotals } from '@/lib/stats';
 import type { BlockTotal, Profile, Team } from '@/lib/types';
 import { Avatar, AvatarCircles, HereDot } from '@/components/Avatar';
 import { Board } from '@/components/Board';
-import { NotificationCenter } from '@/components/NotificationCenter';
 import { Segment } from '@/components/Segment';
 import { Ring } from '@/components/Ring';
 import { LargeTitle, Screen, stagger } from '@/components/Screen';
@@ -32,12 +31,9 @@ export function TeamScreen({ me, team, people, view, here, postId }: { me: Profi
         eyebrow={`${people.length} ${people.length === 1 ? 'person' : 'people'}, ${sharing} sharing`}
         title={team.name}
         right={
-          <>
-            <NotificationCenter />
-            <Button variant="glass" size="icon" aria-label="Invite someone" onClick={() => setInvite(true)}>
-              <UserPlus />
-            </Button>
-          </>
+          <Button variant="glass" size="icon" aria-label="Invite someone" onClick={() => setInvite(true)}>
+            <UserPlus />
+          </Button>
         }
       />
       <GlassTabs value={view} onValueChange={(v) => go(v === 'day' ? '/team' : `/team/${v}`)}>

@@ -72,7 +72,7 @@ export function NotificationCenter() {
         variant="glass"
         size="icon"
         aria-label={unread ? `${unread} unread notifications` : 'Notifications'}
-        className="relative"
+        className="fixed right-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom,0px))] z-40 lg:right-6 lg:bottom-6"
         onClick={() => setOpen(true)}
       >
         <Bell />
