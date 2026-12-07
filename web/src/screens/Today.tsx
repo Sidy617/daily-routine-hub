@@ -154,7 +154,7 @@ export function Today({ me, team, people, date }: { me: Profile; team: Team; peo
       {full && (
         <motion.div variants={stagger.container} initial="initial" animate="animate" className="flex flex-col gap-3">
           {isToday && <NowCard full={full} />}
-          {isToday && <WeeklyRecap meId={me.id} team={team} isToday={isToday} />}
+          {isToday && <WeeklyRecap me={me} people={people} team={team} isToday={isToday} />}
 
           {isToday && carryItems.length > 0 && !carryGone && (
             <motion.section variants={stagger.item} className="glass flex items-center gap-3 rounded-card p-3 pl-4">
