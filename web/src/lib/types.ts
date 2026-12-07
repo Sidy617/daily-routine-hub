@@ -12,6 +12,8 @@ export interface Profile {
   show_on_login: boolean;
   /** A dot on my picture while I have the app open. */
   show_here: boolean;
+  team_role?: 'owner' | 'member';
+  team_is_personal?: boolean;
 }
 
 /** What the public sign-in page may show about a team member. */
@@ -40,7 +42,8 @@ export interface AppNotification {
 export interface Team {
   id: string;
   name: string;
-  invite_code: string;
+  created_by: string | null;
+  is_personal: boolean;
 }
 
 export interface Block {

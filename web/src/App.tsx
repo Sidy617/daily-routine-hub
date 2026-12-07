@@ -95,6 +95,11 @@ function Shell() {
       if (code) {
         try {
           joinedTeamId = await joinTeam(code);
+          try {
+            localStorage.setItem(`active-team:${userId}`, joinedTeamId);
+          } catch {
+            // The invite still selects the team for this load.
+          }
         } finally {
           try {
             localStorage.removeItem('join');
@@ -103,17 +108,35 @@ function Shell() {
           }
         }
       }
-      const [me, team, blocks] = await Promise.all([getProfile(userId), myTeam(userId, joinedTeamId ?? undefined), getBlocks(userId)]);
-      if (!me) throw new Error('Your profile is missing. Sign out and in again.');
-      applyTheme(me.theme, me.colour);
+      let preferredTeamId = joinedTeamId;
+      if (!preferredTeamId) {
+        try {
+          preferredTeamId = localStorage.getItem(`active-team:${userId}`);
+        } catch {
+          preferredTeamId = null;
+        }
+      }
+      const [profile, team, blocks] = await Promise.all([getProfile(userId), myTeam(userId, preferredTeamId ?? undefined), getBlocks(userId)]);
+      if (!profile) throw new Error('Your profile is missing. Sign out and in again.');
       const people = team ? await teamPeople(team.id) : [];
+      const membership = people.find((p) => p.id === userId);
+      const me: Profile = { ...profile, share_progress: membership?.share_progress ?? false, team_role: membership?.team_role, team_is_personal: team?.is_personal };
+      if (team && preferredTeamId !== team.id) {
+        try {
+          localStorage.setItem(`active-team:${userId}`, team.id);
+        } catch {
+          // Team remains selected until the page reloads.
+        }
+      }
+      applyTheme(me.theme, me.colour);
+      const contextualPeople = people.map((p) => p.id === userId ? me : { ...p, team_is_personal: team?.is_personal });
       let skipped = false;
       try {
         skipped = localStorage.getItem(`setup-done:${userId}`) === '1';
       } catch {
         skipped = false;
       }
-      setCtx({ me, team, people, hasBlocks: blocks.length > 0 || skipped });
+      setCtx({ me, team, people: contextualPeople, hasBlocks: blocks.length > 0 || skipped });
       setError(null);
     } catch (e) {
       setError((e as Error).message === 'invite not found' ? 'That invite link is not right. Ask for a new one.' : (e as Error).message);

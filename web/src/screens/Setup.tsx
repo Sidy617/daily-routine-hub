@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { motion } from 'motion/react';
-import { addStarterBlocks, createTeam, joinTeam, updateProfile } from '@/lib/api';
+import { addStarterBlocks, createPersonalSpace, createTeam, joinTeam, setTeamSharing } from '@/lib/api';
 import type { Profile, Team } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { Brand } from '@/components/Brand';
@@ -9,8 +9,8 @@ import { Input, Label } from '@/components/ui/field';
 
 /** First run, one question at a time: team, sharing, then the shape of the day. */
 export function Setup({ profile, team, hasBlocks, onDone }: { profile: Profile; team: Team | null; hasBlocks: boolean; onDone: () => void }) {
-  if (!team) return <TeamStep onDone={onDone} />;
-  if (profile.share_progress === null) return <ShareStep profile={profile} team={team} onDone={onDone} />;
+  if (!team) return <TeamStep profile={profile} onDone={onDone} />;
+  if (profile.share_progress === null) return <ShareStep team={team} onDone={onDone} />;
   if (!hasBlocks) return <BlocksStep profile={profile} onDone={onDone} />;
   return null;
 }
@@ -51,53 +51,59 @@ function useRun() {
   return { busy, error, run };
 }
 
-function TeamStep({ onDone }: { onDone: () => void }) {
+function TeamStep({ profile, onDone }: { profile: Profile; onDone: () => void }) {
   const [link, setLink] = useState('');
   const [name, setName] = useState('');
-  const [starting, setStarting] = useState(false);
+  const [mode, setMode] = useState<'private' | 'create' | 'join'>('private');
   const { busy, error, run } = useRun();
   const code = (/join=([a-f0-9]+)/i.exec(link) ?? /^([a-f0-9]{8,})$/i.exec(link.trim()))?.[1] ?? '';
   return (
-    <Shell step={1} title={starting ? 'Start a team' : 'Join your team'} sub={starting ? 'Name it; you can invite people next.' : 'Paste the invite link a teammate sent you.'}>
+    <Shell step={1} title={mode === 'private' ? 'Choose your space' : mode === 'create' ? 'Start a team' : 'Join a team'} sub={mode === 'private' ? 'Keep your routine private, or use an invite to join a team.' : mode === 'create' ? 'Only people you invite can join.' : 'Paste a team invite link.'}>
       <form
         className="space-y-3"
         onSubmit={(e) => {
           e.preventDefault();
           run(async () => {
-            if (starting) await createTeam(name.trim());
-            else await joinTeam(code);
+            const teamId = mode === 'private' ? await createPersonalSpace() : mode === 'create' ? await createTeam(name.trim()) : await joinTeam(code);
+            try {
+              localStorage.setItem(`active-team:${profile.id}`, teamId);
+            } catch {
+              // Team selection remains usable for this session.
+            }
             onDone();
           });
         }}
       >
-        {starting ? (
+        {mode === 'create' ? (
           <div>
             <Label htmlFor="team">Team name</Label>
             <Input id="team" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} />
           </div>
-        ) : (
+        ) : mode === 'join' ? (
           <div>
             <Label htmlFor="invite">Invite link</Label>
             <Input id="invite" value={link} onChange={(e) => setLink(e.target.value)} inputMode="url" />
           </div>
-        )}
+        ) : <p className="text-sub text-ink-2">Your private space is visible only to you.</p>}
         {error && <p className="px-1 text-sub text-danger">{error}</p>}
-        <Button variant="tint" size="lg" type="submit" disabled={busy || (starting ? !name.trim() : !code)}>
-          {starting ? 'Start team' : 'Join'}
+        <Button variant="tint" size="lg" type="submit" disabled={busy || (mode === 'create' && !name.trim()) || (mode === 'join' && !code)}>
+          {mode === 'private' ? 'Use privately' : mode === 'create' ? 'Create team' : 'Join team'}
         </Button>
       </form>
-      <button type="button" className="mt-4 w-full text-center text-sub font-semibold text-tint" onClick={() => setStarting(!starting)}>
-        {starting ? 'I have an invite link' : 'Start a new team instead'}
-      </button>
+      <div className="mt-3 flex justify-center gap-4 text-sub font-semibold text-tint">
+        {mode !== 'create' && <button type="button" onClick={() => setMode('create')}>Create a team</button>}
+        {mode !== 'join' && <button type="button" onClick={() => setMode('join')}>Join with an invite</button>}
+        {mode !== 'private' && <button type="button" onClick={() => setMode('private')}>Use privately</button>}
+      </div>
     </Shell>
   );
 }
 
-function ShareStep({ profile, team, onDone }: { profile: Profile; team: Team; onDone: () => void }) {
+function ShareStep({ team, onDone }: { team: Team; onDone: () => void }) {
   const { busy, error, run } = useRun();
   const choose = (share: boolean) =>
     run(async () => {
-      await updateProfile(profile.id, { share_progress: share });
+      await setTeamSharing(team.id, share);
       onDone();
     });
   return (

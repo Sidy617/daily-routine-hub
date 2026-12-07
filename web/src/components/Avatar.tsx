@@ -1,13 +1,30 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { motion } from 'motion/react';
-import { faceUrl } from '@/lib/avatars';
+import { db } from '@/lib/api';
+import { avatarKey, avatarUrl, photoObjectPath } from '@/lib/avatars';
 import { cn, rem } from '@/lib/utils';
 
 type Person = { name: string; colour: string; photo_url?: string | null; avatar?: string | null };
 
 /** A photo, or the person's 3D avatar on a soft wash of their colour. */
 export function Avatar({ person, size = 40, className }: { person: Person; size?: number; className?: string }) {
-  const { url, isPhoto } = faceUrl(person);
+  const [photo, setPhoto] = useState<string | null>(null);
+  const path = photoObjectPath(person.photo_url);
+  useEffect(() => {
+    let alive = true;
+    if (!path) {
+      setPhoto(null);
+      return;
+    }
+    db.storage.from('avatars').createSignedUrl(path, 3600).then(({ data }) => {
+      if (alive) setPhoto(data?.signedUrl ?? null);
+    }).catch(() => {
+      if (alive) setPhoto(null);
+    });
+    return () => { alive = false; };
+  }, [path]);
+  const url = photo ?? avatarUrl(avatarKey(person));
+  const isPhoto = !!photo;
   const [failed, setFailed] = useState<string | null>(null);
   const broken = failed === url;
   return (

@@ -3,6 +3,8 @@ import { Download, Share } from 'lucide-react';
 import { APP_NAME, ORG_NAME } from '@/lib/config';
 import { dayLabel, hm } from '@/lib/dates';
 import { faceUrl } from '@/lib/avatars';
+import { photoObjectPath } from '@/lib/avatars';
+import { db } from '@/lib/api';
 import type { FullDay, Profile, Status } from '@/lib/types';
 import { Button } from './ui/button';
 import { Sheet } from './ui/sheet';
@@ -144,6 +146,12 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, max: number): string[
 async function makeCard(full: FullDay, person: Profile): Promise<Blob> {
   await document.fonts?.ready;
   const face = faceUrl(person);
+  const photoPath = photoObjectPath(person.photo_url);
+  if (photoPath) {
+    const { data, error } = await db.storage.from('avatars').createSignedUrl(photoPath, 300);
+    if (error) throw error;
+    face.url = data.signedUrl;
+  }
   const img = await loadImage(face.url, face.isPhoto);
   try {
     return await draw(full, person, img, face.isPhoto);

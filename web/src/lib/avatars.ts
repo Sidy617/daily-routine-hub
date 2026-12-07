@@ -48,6 +48,12 @@ export function splitKey(key: string): { character: Character; tone: Tone } {
 
 export const avatarUrl = (key: string) => `${import.meta.env.BASE_URL}avatars/${key}.png`;
 
+export function photoObjectPath(url: string | null | undefined): string | null {
+  const marker = '/storage/v1/object/public/avatars/';
+  if (!url?.includes(marker)) return null;
+  return decodeURIComponent(url.split(marker)[1].split('?')[0]);
+}
+
 /** The photo if there is one, else the 3D avatar. */
 export function faceUrl(p: { name: string; avatar?: string | null; photo_url?: string | null }): { url: string; isPhoto: boolean } {
   if (p.photo_url) return { url: p.photo_url, isPhoto: true };
