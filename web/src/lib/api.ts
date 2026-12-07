@@ -23,11 +23,9 @@ export async function updateProfile(id: string, patch: Partial<Omit<Profile, 'id
   must(await db.from('profiles').update(patch).eq('id', id));
 }
 
-export async function myTeam(userId: string, preferredTeamId?: string): Promise<Team | null> {
-  let query = db.from('team_members').select('teams(id,name,created_by,is_personal)').eq('user_id', userId).order('joined_at');
-  if (preferredTeamId) query = query.eq('team_id', preferredTeamId);
-  const rows = must(await query.limit(1)) as unknown as { teams: Team | null }[];
-  return rows[0]?.teams ?? null;
+export async function myTeam(preferredTeamId?: string): Promise<Team | null> {
+  const rows = must(await db.rpc('my_team_summary', { preferred_id: preferredTeamId ?? null })) as Team[];
+  return rows[0] ?? null;
 }
 
 export async function teamPeople(teamId: string): Promise<Profile[]> {

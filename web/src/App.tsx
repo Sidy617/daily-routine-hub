@@ -116,7 +116,7 @@ function Shell() {
           preferredTeamId = null;
         }
       }
-      const [profile, team, blocks] = await Promise.all([getProfile(userId), myTeam(userId, preferredTeamId ?? undefined), getBlocks(userId)]);
+      const [profile, team, blocks] = await Promise.all([getProfile(userId), myTeam(preferredTeamId ?? undefined), getBlocks(userId)]);
       if (!profile) throw new Error('Your profile is missing. Sign out and in again.');
       const people = team ? await teamPeople(team.id) : [];
       const membership = people.find((p) => p.id === userId);
