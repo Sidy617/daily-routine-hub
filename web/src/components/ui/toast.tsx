@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Check, CircleAlert } from 'lucide-react';
+import { haptic } from '@/lib/haptics';
 
 type Note = { id: number; text: string; bad?: boolean };
 let push: ((n: Note) => void) | null = null;
@@ -8,6 +9,7 @@ let seq = 0;
 
 /** A short glass notice at the top, like an iOS banner. */
 export function toast(text: string, bad = false) {
+  haptic(bad ? 'error' : 'success');
   push?.({ id: ++seq, text, bad });
 }
 

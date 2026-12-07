@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { SUPABASE_KEY, SUPABASE_URL } from './config';
-import type { Block, BlockTotal, Day, DayBlock, DayTotal, FullDay, LoginFace, Pin, Post, PostKind, Profile, Reaction, ReactionKind, Status, Task, Team } from './types';
+import type { AppNotification, Block, BlockTotal, Day, DayBlock, DayTotal, FullDay, LoginFace, Pin, Post, PostKind, Profile, Reaction, ReactionKind, Status, Task, Team } from './types';
 import type { ImportedDay } from './importOld';
 import { planIsEmpty, planRoutineChange } from './routine';
 
@@ -23,10 +23,10 @@ export async function updateProfile(id: string, patch: Partial<Omit<Profile, 'id
   must(await db.from('profiles').update(patch).eq('id', id));
 }
 
-export async function myTeam(userId: string): Promise<Team | null> {
-  const rows = must(
-    await db.from('team_members').select('teams(id,name,invite_code)').eq('user_id', userId).order('joined_at').limit(1),
-  ) as unknown as { teams: Team | null }[];
+export async function myTeam(userId: string, preferredTeamId?: string): Promise<Team | null> {
+  let query = db.from('team_members').select('teams(id,name,invite_code)').eq('user_id', userId).order('joined_at');
+  if (preferredTeamId) query = query.eq('team_id', preferredTeamId);
+  const rows = must(await query.limit(1)) as unknown as { teams: Team | null }[];
   return rows[0]?.teams ?? null;
 }
 
@@ -37,8 +37,8 @@ export async function teamPeople(teamId: string): Promise<Profile[]> {
   return rows.map((r) => r.profiles).filter((p): p is Profile => !!p);
 }
 
-export async function joinTeam(code: string) {
-  must(await db.rpc('join_team', { code }));
+export async function joinTeam(code: string): Promise<string> {
+  return must(await db.rpc('join_team', { code }));
 }
 
 export async function createTeam(name: string) {
@@ -274,6 +274,34 @@ export async function react(postId: string, kind: ReactionKind) {
 
 export async function unreact(postId: string, userId: string, kind: ReactionKind) {
   must(await db.from('post_reactions').delete().eq('post_id', postId).eq('user_id', userId).eq('kind', kind));
+}
+
+// Notifications ------------------------------------------------------------
+
+export async function getNotifications(): Promise<AppNotification[]> {
+  const rows = must(
+    await db
+      .from('notifications')
+      .select('id,recipient_id,actor_id,post_id,kind,created_at,read_at,actor:profiles!notifications_actor_fkey(id,name,colour,photo_url,avatar),post:posts(id,body,kind,parent_id)')
+      .order('created_at', { ascending: false })
+      .limit(50),
+  ) as unknown as (Omit<AppNotification, 'actor' | 'post'> & {
+    actor: AppNotification['actor'] | AppNotification['actor'][];
+    post: AppNotification['post'] | AppNotification['post'][];
+  })[];
+  return rows.map((n) => ({
+    ...n,
+    actor: Array.isArray(n.actor) ? n.actor[0] ?? null : n.actor,
+    post: Array.isArray(n.post) ? n.post[0] ?? null : n.post,
+  }));
+}
+
+export async function markNotificationRead(id: string) {
+  must(await db.from('notifications').update({ read_at: new Date().toISOString() }).eq('id', id));
+}
+
+export async function markAllNotificationsRead() {
+  must(await db.from('notifications').update({ read_at: new Date().toISOString() }).is('read_at', null));
 }
 
 // Carrying unfinished tasks over --------------------------------------------

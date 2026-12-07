@@ -29,7 +29,7 @@ interface Data {
 }
 
 /** The team's Board: pinned lines, then everyone's lines by day. Live for the whole team. */
-export function Board({ me, team, people, here }: { me: Profile; team: Team; people: Profile[]; here: Set<string> }) {
+export function Board({ me, team, people, here, openPostId }: { me: Profile; team: Team; people: Profile[]; here: Set<string>; openPostId?: string }) {
   const { data, error, reload, setData } = useLoad<Data>(async () => {
     const [posts, pins] = await Promise.all([boardPosts(team.id), boardPins(team.id)]);
     return { posts, pins, reactions: await boardReactions(posts.map((p) => p.id)) };
@@ -47,6 +47,10 @@ export function Board({ me, team, people, here }: { me: Profile; team: Team; peo
     window.addEventListener('routine:post', on);
     return () => window.removeEventListener('routine:post', on);
   }, []);
+
+  useEffect(() => {
+    if (openPostId && data?.posts.some((p) => p.id === openPostId)) setThreadId(openPostId);
+  }, [openPostId, data]);
 
   const byId = useMemo(() => new Map(people.map((p) => [p.id, p])), [people]);
   const feed = data ? arrange(data.posts, data.pins, topic) : null;

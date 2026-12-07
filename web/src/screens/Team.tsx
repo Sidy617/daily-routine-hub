@@ -11,6 +11,7 @@ import { compare, mostMissed, pct, score, sumTotals } from '@/lib/stats';
 import type { BlockTotal, Profile, Team } from '@/lib/types';
 import { Avatar, AvatarCircles, HereDot } from '@/components/Avatar';
 import { Board } from '@/components/Board';
+import { NotificationCenter } from '@/components/NotificationCenter';
 import { Segment } from '@/components/Segment';
 import { Ring } from '@/components/Ring';
 import { LargeTitle, Screen, stagger } from '@/components/Screen';
@@ -22,7 +23,7 @@ import { toast } from '@/components/ui/toast';
 
 import { canSee } from '@/lib/people';
 
-export function TeamScreen({ me, team, people, view, here }: { me: Profile; team: Team; people: Profile[]; view: 'day' | 'board' | 'week'; here: Set<string> }) {
+export function TeamScreen({ me, team, people, view, here, postId }: { me: Profile; team: Team; people: Profile[]; view: 'day' | 'board' | 'week'; here: Set<string>; postId?: string }) {
   const [invite, setInvite] = useState(false);
   const sharing = people.filter((p) => canSee(p, me)).length;
   return (
@@ -31,9 +32,12 @@ export function TeamScreen({ me, team, people, view, here }: { me: Profile; team
         eyebrow={`${people.length} ${people.length === 1 ? 'person' : 'people'}, ${sharing} sharing`}
         title={team.name}
         right={
-          <Button variant="glass" size="icon" aria-label="Invite someone" onClick={() => setInvite(true)}>
-            <UserPlus />
-          </Button>
+          <>
+            <NotificationCenter />
+            <Button variant="glass" size="icon" aria-label="Invite someone" onClick={() => setInvite(true)}>
+              <UserPlus />
+            </Button>
+          </>
         }
       />
       <GlassTabs value={view} onValueChange={(v) => go(v === 'day' ? '/team' : `/team/${v}`)}>
@@ -44,7 +48,7 @@ export function TeamScreen({ me, team, people, view, here }: { me: Profile; team
         </GlassTabsList>
       </GlassTabs>
       {view === 'day' && <TeamToday me={me} team={team} people={people} here={here} />}
-      {view === 'board' && <Board me={me} team={team} people={people} here={here} />}
+      {view === 'board' && <Board me={me} team={team} people={people} here={here} openPostId={postId} />}
       {view === 'week' && <TeamWeek me={me} people={people} />}
       <InviteSheet open={invite} onOpenChange={setInvite} team={team} people={people} />
     </Screen>
