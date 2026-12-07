@@ -9,20 +9,10 @@ export interface Profile {
   photo_url: string | null;
   avatar: string | null;
   focus: string;
-  show_on_login: boolean;
   /** A dot on my picture while I have the app open. */
   show_here: boolean;
   team_role?: 'owner' | 'member';
   team_is_personal?: boolean;
-}
-
-/** What the public sign-in page may show about a team member. */
-export interface LoginFace {
-  name: string;
-  photo_url: string | null;
-  avatar: string | null;
-  colour: string;
-  focus: string;
 }
 
 export type NotificationKind = 'tag' | 'reply';

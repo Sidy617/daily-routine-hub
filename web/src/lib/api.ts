@@ -16,7 +16,7 @@ function must<T>(res: { data: T | null; error: { message: string } | null }): T 
 // People and teams -------------------------------------------------------
 
 export async function getProfile(id: string): Promise<Profile | null> {
-  return must(await db.from('profiles').select('id,name,colour,theme,share_progress,photo_url,avatar,focus,show_on_login,show_here').eq('id', id).maybeSingle());
+  return must(await db.from('profiles').select('id,name,colour,theme,share_progress,photo_url,avatar,focus,show_here').eq('id', id).maybeSingle());
 }
 
 export async function updateProfile(id: string, patch: Partial<Omit<Profile, 'id'>>) {
@@ -31,8 +31,8 @@ export async function myTeam(preferredTeamId?: string): Promise<Team | null> {
 export async function teamPeople(teamId: string): Promise<Profile[]> {
   const rows = must(
     await db.from('team_members').select('role,share_progress,profiles(id,name,colour,theme,photo_url,avatar,focus,show_here)').eq('team_id', teamId).order('joined_at'),
-  ) as unknown as { role: 'owner' | 'member'; share_progress: boolean; profiles: Omit<Profile, 'share_progress' | 'show_on_login'> | null }[];
-  return rows.flatMap((r) => (r.profiles ? [{ ...r.profiles, share_progress: r.share_progress, show_on_login: false, team_role: r.role }] : []));
+  ) as unknown as { role: 'owner' | 'member'; share_progress: boolean; profiles: Omit<Profile, 'share_progress'> | null }[];
+  return rows.flatMap((r) => (r.profiles ? [{ ...r.profiles, share_progress: r.share_progress, team_role: r.role }] : []));
 }
 
 export async function joinTeam(code: string): Promise<{ teamId: string; teamName: string; alreadyMember: boolean }> {
@@ -70,7 +70,6 @@ export async function setTeamRecapEnabled(teamId: string, enabled: boolean) {
   must(await db.rpc('set_team_recap_enabled', { t: teamId, enabled }));
 }
 
-/** The public sign-in page's faces: members of teams shown there who allow it. */
 /** Uploads my photo into my own folder and points my profile at it. Returns the new address. */
 export async function setMyPhoto(userId: string, photo: Blob, oldUrl: string | null): Promise<string> {
   const path = `${userId}/${Date.now()}.jpg`;
