@@ -12,7 +12,7 @@ const url = /SUPABASE_URL = '([^']+)'/.exec(config)[1];
 const key = /SUPABASE_KEY = '([^']+)'/.exec(config)[1];
 const api = readFileSync(join(root, 'web', 'src', 'lib', 'api.ts'), 'utf8');
 
-// A call these patterns cannot read would be skipped without a word (login_faces_v2 was, 27 Nov 2026), so it fails instead.
+// Every API call must use a literal table or function name so this check can inspect it.
 const count = (re) => [...api.matchAll(re)].length;
 const unread = count(/\.rpc\(/g) - count(/\.rpc\('[a-z0-9_]+'/g) + count(/\bdb\.from\(/g) - count(/\bdb\.from\('[a-z0-9_]+'\)/g);
 if (unread) {
