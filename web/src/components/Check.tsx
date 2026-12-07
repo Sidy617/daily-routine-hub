@@ -1,4 +1,5 @@
 import { motion } from 'motion/react';
+import { haptic } from '@/lib/haptics';
 import type { Status } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
@@ -41,7 +42,7 @@ export function Check({ status, onToggle, label, className }: { status: Status; 
       whileTap={{ scale: 0.82 }}
       transition={{ type: 'spring', stiffness: 600, damping: 20 }}
       onClick={() => {
-        navigator.vibrate?.(8);
+        haptic();
         onToggle();
       }}
       className={cn('-ml-2 grid size-10 shrink-0 place-items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-tint/50', className)}

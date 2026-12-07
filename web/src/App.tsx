@@ -85,6 +85,7 @@ function Shell() {
     if (!userId) return;
     try {
       let code: string | null = null;
+      let joinedTeamId: string | null = null;
       try {
         code = localStorage.getItem('join');
       } catch {
@@ -92,7 +93,7 @@ function Shell() {
       }
       if (code) {
         try {
-          await joinTeam(code);
+          joinedTeamId = await joinTeam(code);
         } finally {
           try {
             localStorage.removeItem('join');
@@ -101,7 +102,7 @@ function Shell() {
           }
         }
       }
-      const [me, team, blocks] = await Promise.all([getProfile(userId), myTeam(userId), getBlocks(userId)]);
+      const [me, team, blocks] = await Promise.all([getProfile(userId), myTeam(userId, joinedTeamId ?? undefined), getBlocks(userId)]);
       if (!me) throw new Error('Your profile is missing. Sign out and in again.');
       applyTheme(me.theme, me.colour);
       const people = team ? await teamPeople(team.id) : [];
@@ -154,7 +155,7 @@ function Shell() {
   if (route.name === 'team') {
     tab = 'team';
     key = 'team';
-    screen = <TeamScreen me={me} team={team} people={people} view={route.view} here={here} />;
+    screen = <TeamScreen me={me} team={team} people={people} view={route.view} here={here} postId={route.postId} />;
   } else if (route.name === 'person') {
     const person = people.find((p) => p.id === route.id);
     tab = person?.id === me.id ? 'me' : 'team';

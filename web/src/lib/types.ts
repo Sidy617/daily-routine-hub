@@ -23,6 +23,20 @@ export interface LoginFace {
   focus: string;
 }
 
+export type NotificationKind = 'tag' | 'reply';
+
+export interface AppNotification {
+  id: string;
+  recipient_id: string;
+  actor_id: string;
+  post_id: string;
+  kind: NotificationKind;
+  created_at: string;
+  read_at: string | null;
+  actor: Pick<Profile, 'id' | 'name' | 'colour' | 'photo_url' | 'avatar'> | null;
+  post: Pick<Post, 'id' | 'body' | 'kind' | 'parent_id'> | null;
+}
+
 export interface Team {
   id: string;
   name: string;

@@ -12,6 +12,7 @@ import { Avatar } from '@/components/Avatar';
 import { BlockCard, NowCard } from '@/components/Day';
 import { AddSheet, AutoField, ReviewSheet, TaskSheet } from '@/components/DaySheets';
 import { DateMenu } from '@/components/DateMenu';
+import { LiveClock } from '@/components/LiveClock';
 import { LargeTitle, Screen, stagger } from '@/components/Screen';
 import { PostSheet } from '@/components/Board';
 import { Segment } from '@/components/Segment';
@@ -98,7 +99,17 @@ export function Today({ me, team, people, date }: { me: Profile; team: Team; peo
   return (
     <Screen>
       <LargeTitle
-        eyebrow={relative ? dayLabel(day) : 'Your day'}
+        eyebrow={
+          isToday ? (
+            <>
+              {dayLabel(day)} · <LiveClock className="font-semibold text-ink" />
+            </>
+          ) : relative ? (
+            dayLabel(day)
+          ) : (
+            'Your day'
+          )
+        }
         title={
           <DateMenu meId={me.id} date={day}>
             {relative ?? dayLabel(day)}
