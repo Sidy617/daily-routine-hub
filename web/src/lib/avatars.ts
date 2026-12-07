@@ -2,7 +2,8 @@
 // Until someone picks one or adds a photo, the name picks a character in the neutral
 // default tone: the app never guesses anyone's skin tone; each person chooses it in Me.
 
-export const CHARACTERS = ['person', 'student', 'office-worker', 'scientist', 'artist', 'teacher'] as const;
+export const CHARACTERS = ['person', 'student', 'office-worker', 'scientist', 'artist', 'teacher', 'woman'] as const;
+const FALLBACK_CHARACTERS = ['person', 'student', 'office-worker', 'scientist', 'artist', 'teacher'] as const;
 export const TONES = ['default', 'light', 'medium-light', 'medium', 'medium-dark', 'dark'] as const;
 export type Character = (typeof CHARACTERS)[number];
 export type Tone = (typeof TONES)[number];
@@ -14,6 +15,7 @@ export const CHARACTER_NAMES: Record<Character, string> = {
   scientist: 'Scientist',
   artist: 'Artist',
   teacher: 'Teacher',
+  woman: 'Woman',
 };
 
 /** Swatches for the tone picker (the Fluent default tone is the yellow one). */
@@ -36,7 +38,7 @@ function hash(s: string) {
 
 export function avatarKey(p: { name: string; avatar?: string | null }): string {
   if (p.avatar && VALID.test(p.avatar)) return p.avatar;
-  return `${CHARACTERS[hash(p.name.trim().toLowerCase() || 'someone') % CHARACTERS.length]}-default`;
+  return `${FALLBACK_CHARACTERS[hash(p.name.trim().toLowerCase() || 'someone') % FALLBACK_CHARACTERS.length]}-default`;
 }
 
 export function splitKey(key: string): { character: Character; tone: Tone } {

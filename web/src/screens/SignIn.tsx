@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { motion } from 'motion/react';
-import { UserRound } from 'lucide-react';
 import { db } from '@/lib/api';
+import { avatarUrl } from '@/lib/avatars';
 import { cn } from '@/lib/utils';
 import { Brand } from '@/components/Brand';
 import { Button } from '@/components/ui/button';
@@ -115,13 +115,16 @@ export function SignIn() {
 
 /** Anonymous silhouettes hint at a community without revealing anyone's identity. */
 function CommunityMark() {
+  const avatars = ['student-default', 'scientist-default', 'woman-default', 'artist-default'];
   return (
-    <div className="mt-7 flex items-center gap-2" aria-label="A community of people" role="img">
-      {[0, 1, 2, 3].map((n) => (
-        <span key={n} className="grid size-10 place-items-center rounded-full bg-fill text-ink-2 ring-2 ring-[var(--glass-strong)]">
-          <UserRound className="size-5" />
-        </span>
-      ))}
+    <div className="mt-7 flex items-center gap-3" aria-label="A community of people" role="img">
+      <div className="flex -space-x-2.5">
+        {avatars.map((avatar) => (
+          <span key={avatar} className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-full bg-fill ring-2 ring-[var(--glass-strong)]">
+            <img src={avatarUrl(avatar)} alt="" draggable={false} className="size-[94%] object-contain" />
+          </span>
+        ))}
+      </div>
       <span className="ml-1 text-sub text-ink-2">Made for people and teams</span>
     </div>
   );
