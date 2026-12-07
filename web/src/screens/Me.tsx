@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ALargeSmall, Archive, Camera, Check as CheckIcon, ChevronLeft, Eye, History, ImageUp, LogOut, Palette, Plus, Radio, Sparkles, Trash2, Users } from 'lucide-react';
-import { clearMyPhoto, db, getBlocks, importDays, saveRoutine, setMyPhoto, updateProfile } from '@/lib/api';
+import { ALargeSmall, Archive, Camera, Check as CheckIcon, ChevronLeft, History, ImageUp, LogOut, Palette, Plus, Radio, Sparkles, Trash2, Users } from 'lucide-react';
+import { clearMyPhoto, db, getBlocks, importDays, saveRoutine, setMyPhoto, setTeamSharing, updateProfile } from '@/lib/api';
 import { CHARACTERS, CHARACTER_NAMES, TONES, TONE_SWATCHES, avatarKey, avatarUrl, splitKey, squarePhoto } from '@/lib/avatars';
 import { PERSON_COLOURS, TILE } from '@/lib/colours';
 import { QUARTER_HOURS, hm, todayISO } from '@/lib/dates';
@@ -43,6 +43,17 @@ export function Me({ me, team, onProfile, openDay }: { me: Profile; team: Team; 
       if (note) toast(note);
     } catch {
       onProfile(before);
+      toast('Not saved. Check your connection.', true);
+    }
+  }
+
+  async function patchSharing(share: boolean) {
+    onProfile({ ...me, share_progress: share });
+    try {
+      await setTeamSharing(team.id, share);
+      toast(share ? 'Your team can see your days' : 'Your days are private');
+    } catch {
+      onProfile(me);
       toast('Not saved. Check your connection.', true);
     }
   }
@@ -148,31 +159,26 @@ export function Me({ me, team, onProfile, openDay }: { me: Profile; team: Team; 
           </Group>
         </motion.div>
 
-        <motion.div variants={stagger.item}>
-          <Group title="Privacy">
-            <Row
-              icon={<Users />}
-              tile={TILE.green}
-              label={`${team.name} can see my days`}
-              sub="Tasks, progress and evening reviews"
-              control={<Switch checked={me.share_progress === true} onCheckedChange={(v) => patch({ share_progress: v }, v ? 'Your team can see your days' : 'Your days are private')} />}
-            />
-            <Row
-              icon={<Eye />}
-              tile={TILE.blue}
-              label="Show me on the sign-in page"
-              sub="Photo, name and what you work on"
-              control={<Switch checked={me.show_on_login} onCheckedChange={(v) => patch({ show_on_login: v }, '')} />}
-            />
-            <Row
-              icon={<Radio />}
-              tile={TILE.green}
-              label="Show when I'm here"
-              sub="A dot on your picture while the app is open"
-              control={<Switch checked={me.show_here} onCheckedChange={(v) => patch({ show_here: v }, '')} />}
-            />
-          </Group>
-        </motion.div>
+        {!team.is_personal && (
+          <motion.div variants={stagger.item}>
+            <Group title="Privacy">
+              <Row
+                icon={<Users />}
+                tile={TILE.green}
+                label={`${team.name} can see my days`}
+                sub="Tasks, progress and evening reviews"
+                control={<Switch checked={me.share_progress === true} onCheckedChange={patchSharing} />}
+              />
+              <Row
+                icon={<Radio />}
+                tile={TILE.green}
+                label="Show when I'm here"
+                sub="A dot on your picture while the app is open"
+                control={<Switch checked={me.show_here} onCheckedChange={(v) => patch({ show_here: v }, '')} />}
+              />
+            </Group>
+          </motion.div>
+        )}
 
         <motion.div variants={stagger.item}>
           <Group title="Routine">

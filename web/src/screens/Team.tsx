@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import { ChevronLeft, ChevronRight, Copy, Lock, Share2, UserPlus } from 'lucide-react';
-import { blockTotals, dayTotals, reviewsOn, teamLinesOn } from '@/lib/api';
+import { blockTotals, dayTotals, removeTeamMember, reviewsOn, rotateTeamInvite, teamInviteCode, teamLinesOn } from '@/lib/api';
 import { latestAims } from '@/lib/board';
 import { addDays, addMonths, clock, monthLabel, monthStart, rangeLabel, shortDay, todayISO, weekDays, weekStart } from '@/lib/dates';
 import { personStyle } from '@/lib/colours';
@@ -24,16 +24,17 @@ import { canSee } from '@/lib/people';
 
 export function TeamScreen({ me, team, people, view, here, postId }: { me: Profile; team: Team; people: Profile[]; view: 'day' | 'board' | 'week'; here: Set<string>; postId?: string }) {
   const [invite, setInvite] = useState(false);
-  const sharing = people.filter((p) => canSee(p, me)).length;
+  const [teamPeople, setTeamPeople] = useState(people);
+  useEffect(() => setTeamPeople(people), [people]);
+  const owner = me.team_role === 'owner' && !team.is_personal;
+  const sharing = teamPeople.filter((p) => canSee(p, me)).length;
   return (
     <Screen>
       <LargeTitle
-        eyebrow={`${people.length} ${people.length === 1 ? 'person' : 'people'}, ${sharing} sharing`}
+        eyebrow={`${teamPeople.length} ${teamPeople.length === 1 ? 'person' : 'people'}, ${sharing} sharing`}
         title={team.name}
         right={
-          <Button variant="glass" size="icon" aria-label="Invite someone" onClick={() => setInvite(true)}>
-            <UserPlus />
-          </Button>
+          owner && <Button variant="glass" size="icon" aria-label="Manage team" onClick={() => setInvite(true)}><UserPlus /></Button>
         }
       />
       <GlassTabs value={view} onValueChange={(v) => go(v === 'day' ? '/team' : `/team/${v}`)}>
@@ -43,10 +44,10 @@ export function TeamScreen({ me, team, people, view, here, postId }: { me: Profi
           <GlassTabsTrigger value="week">Stats</GlassTabsTrigger>
         </GlassTabsList>
       </GlassTabs>
-      {view === 'day' && <TeamToday me={me} team={team} people={people} here={here} />}
-      {view === 'board' && <Board me={me} team={team} people={people} here={here} openPostId={postId} />}
-      {view === 'week' && <TeamWeek me={me} people={people} />}
-      <InviteSheet open={invite} onOpenChange={setInvite} team={team} people={people} />
+      {view === 'day' && <TeamToday me={me} team={team} people={teamPeople} here={here} />}
+      {view === 'board' && <Board me={me} team={team} people={teamPeople} here={here} openPostId={postId} />}
+      {view === 'week' && <TeamWeek me={me} people={teamPeople} />}
+      <InviteSheet open={invite} onOpenChange={setInvite} team={team} people={teamPeople} onMemberRemoved={(id) => setTeamPeople((current) => current.filter((p) => p.id !== id))} />
     </Screen>
   );
 }
@@ -290,9 +291,26 @@ function Compare({ me, people, anchor }: { me: Profile; people: Profile[]; ancho
   );
 }
 
-function InviteSheet({ open, onOpenChange, team, people }: { open: boolean; onOpenChange: (o: boolean) => void; team: Team; people: Profile[] }) {
-  const link = `${window.location.origin}${window.location.pathname}?join=${team.invite_code}`;
+function InviteSheet({ open, onOpenChange, team, people, onMemberRemoved }: { open: boolean; onOpenChange: (o: boolean) => void; team: Team; people: Profile[]; onMemberRemoved: (id: string) => void }) {
+  const [code, setCode] = useState('');
+  const [removing, setRemoving] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (open) teamInviteCode(team.id).then(setCode).catch(() => toast('Could not load the invite link.', true));
+  }, [open, team.id]);
+  const link = `${window.location.origin}${window.location.pathname}?join=${code}`;
   const canShare = typeof navigator.share === 'function';
+  async function rotate() {
+    setBusy(true);
+    try {
+      setCode(await rotateTeamInvite(team.id));
+      toast('Invite link changed');
+    } catch {
+      toast('Could not change the invite link.', true);
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
     <Sheet
       open={open}
@@ -306,8 +324,28 @@ function InviteSheet({ open, onOpenChange, team, people }: { open: boolean; onOp
     >
       <div className="flex flex-col items-center gap-4 pb-2 text-center">
         <AvatarCircles people={people} max={6} size={44} />
-        <p className="text-sub text-ink-2">Anyone with this link joins {team.name} after signing in.</p>
+        <p className="text-sub text-ink-2">People with this invite can join {team.name} after signing in.</p>
         <Input readOnly value={link} onFocus={(e) => e.currentTarget.select()} className="tabular text-center text-sub" aria-label="Invite link" />
+        <Button variant="plain" size="bare" className="font-semibold" disabled={busy || !code} onClick={rotate}>Change invite link</Button>
+        <ul className="w-full divide-y divide-line text-left">
+          {people.map((p) => (
+            <li key={p.id} className="flex items-center gap-3 py-2">
+              <Avatar person={p} size={34} />
+              <span className="min-w-0 flex-1 truncate text-body">{p.name}</span>
+              {p.team_role === 'owner' ? <span className="text-sub text-ink-2">Owner</span> : removing === p.id ? (
+                <>
+                  <Button variant="quiet" size="sm" disabled={busy} onClick={async () => {
+                    setBusy(true);
+                    try { await removeTeamMember(team.id, p.id); onMemberRemoved(p.id); setRemoving(null); toast('Member removed'); }
+                    catch { toast('Could not remove member.', true); }
+                    finally { setBusy(false); }
+                  }}>Confirm</Button>
+                  <Button variant="plain" size="sm" onClick={() => setRemoving(null)}>Cancel</Button>
+                </>
+              ) : <Button variant="plain" size="sm" onClick={() => setRemoving(p.id)}>Remove</Button>}
+            </li>
+          ))}
+        </ul>
         <div className="grid w-full grid-cols-2 gap-2">
           <Button
             variant="quiet"

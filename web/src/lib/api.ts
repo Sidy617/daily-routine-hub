@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { SUPABASE_KEY, SUPABASE_URL } from './config';
-import type { AppNotification, Block, BlockTotal, Day, DayBlock, DayTotal, FullDay, LoginFace, Pin, Post, PostKind, Profile, Reaction, ReactionKind, Status, Task, Team } from './types';
+import type { AppNotification, Block, BlockTotal, Day, DayBlock, DayTotal, FullDay, Pin, Post, PostKind, Profile, Reaction, ReactionKind, Status, Task, Team } from './types';
 import type { ImportedDay } from './importOld';
 import { planIsEmpty, planRoutineChange } from './routine';
 
@@ -24,7 +24,7 @@ export async function updateProfile(id: string, patch: Partial<Omit<Profile, 'id
 }
 
 export async function myTeam(userId: string, preferredTeamId?: string): Promise<Team | null> {
-  let query = db.from('team_members').select('teams(id,name,invite_code)').eq('user_id', userId).order('joined_at');
+  let query = db.from('team_members').select('teams(id,name,created_by,is_personal)').eq('user_id', userId).order('joined_at');
   if (preferredTeamId) query = query.eq('team_id', preferredTeamId);
   const rows = must(await query.limit(1)) as unknown as { teams: Team | null }[];
   return rows[0]?.teams ?? null;
@@ -32,9 +32,9 @@ export async function myTeam(userId: string, preferredTeamId?: string): Promise<
 
 export async function teamPeople(teamId: string): Promise<Profile[]> {
   const rows = must(
-    await db.from('team_members').select('profiles(id,name,colour,theme,share_progress,photo_url,avatar,focus,show_on_login,show_here)').eq('team_id', teamId).order('joined_at'),
-  ) as unknown as { profiles: Profile | null }[];
-  return rows.map((r) => r.profiles).filter((p): p is Profile => !!p);
+    await db.from('team_members').select('role,share_progress,profiles(id,name,colour,theme,photo_url,avatar,focus,show_here)').eq('team_id', teamId).order('joined_at'),
+  ) as unknown as { role: 'owner' | 'member'; share_progress: boolean; profiles: Omit<Profile, 'share_progress' | 'show_on_login'> | null }[];
+  return rows.flatMap((r) => (r.profiles ? [{ ...r.profiles, share_progress: r.share_progress, show_on_login: false, team_role: r.role }] : []));
 }
 
 export async function joinTeam(code: string): Promise<string> {
@@ -42,14 +42,30 @@ export async function joinTeam(code: string): Promise<string> {
 }
 
 export async function createTeam(name: string) {
-  must(await db.rpc('create_team', { team_name: name }));
+  return must(await db.rpc('create_team', { team_name: name })) as string;
+}
+
+export async function createPersonalSpace() {
+  return must(await db.rpc('create_personal_space')) as string;
+}
+
+export async function setTeamSharing(teamId: string, share: boolean) {
+  must(await db.rpc('set_team_sharing', { t: teamId, share }));
+}
+
+export async function teamInviteCode(teamId: string): Promise<string> {
+  return must(await db.rpc('team_invite_code', { t: teamId })) as string;
+}
+
+export async function rotateTeamInvite(teamId: string): Promise<string> {
+  return must(await db.rpc('rotate_team_invite', { t: teamId })) as string;
+}
+
+export async function removeTeamMember(teamId: string, userId: string) {
+  must(await db.rpc('remove_team_member', { t: teamId, member: userId }));
 }
 
 /** The public sign-in page's faces: members of teams shown there who allow it. */
-export async function loginFaces(): Promise<LoginFace[]> {
-  return must(await db.rpc('login_faces_v2'));
-}
-
 /** Uploads my photo into my own folder and points my profile at it. Returns the new address. */
 export async function setMyPhoto(userId: string, photo: Blob, oldUrl: string | null): Promise<string> {
   const path = `${userId}/${Date.now()}.jpg`;
