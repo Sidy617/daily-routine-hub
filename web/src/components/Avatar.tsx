@@ -3,6 +3,7 @@ import { motion } from 'motion/react';
 import { db } from '@/lib/api';
 import { avatarKey, avatarUrl, photoObjectPath } from '@/lib/avatars';
 import { cn, rem } from '@/lib/utils';
+import { isFestiveSeason } from '@/themes';
 
 type Person = { name: string; colour: string; photo_url?: string | null; avatar?: string | null };
 
@@ -29,28 +30,31 @@ export function Avatar({ person, size = 40, className }: { person: Person; size?
   const broken = failed === url;
   return (
     <span
-      className={cn('relative inline-grid shrink-0 place-items-center overflow-hidden rounded-full', className)}
+      className={cn('relative inline-grid shrink-0 place-items-center rounded-full', className)}
       style={{
         width: rem(size),
         height: rem(size),
         background: isPhoto && !broken ? 'var(--fill)' : `color-mix(in srgb, ${person.colour} 24%, var(--glass-strong))`,
       }}
     >
-      {broken ? (
-        <span className="font-semibold text-ink" style={{ fontSize: rem(size * 0.4) }}>
-          {(person.name.trim()[0] ?? '?').toUpperCase()}
-        </span>
-      ) : (
-        <img
-          src={url}
-          alt=""
-          draggable={false}
-          loading="lazy"
-          decoding="async"
-          onError={() => setFailed(url)}
-          className={isPhoto ? 'size-full object-cover' : 'size-[86%] translate-y-[7%] object-contain'}
-        />
-      )}
+      <span className="absolute inset-0 grid place-items-center overflow-hidden rounded-full">
+        {broken ? (
+          <span className="font-semibold text-ink" style={{ fontSize: rem(size * 0.4) }}>
+            {(person.name.trim()[0] ?? '?').toUpperCase()}
+          </span>
+        ) : (
+          <img
+            src={url}
+            alt=""
+            draggable={false}
+            loading="lazy"
+            decoding="async"
+            onError={() => setFailed(url)}
+            className={isPhoto ? 'size-full object-cover' : 'size-[86%] translate-y-[7%] object-contain'}
+          />
+        )}
+      </span>
+      {isFestiveSeason() && <img src="/santa-hat.svg" alt="" aria-hidden="true" className="pointer-events-none absolute -top-[7%] right-[3%] z-[1] w-[46%] drop-shadow-sm" />}
     </span>
   );
 }

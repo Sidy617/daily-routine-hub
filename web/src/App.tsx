@@ -7,11 +7,12 @@ import { go, useOnReturn, useRoute } from './lib/hooks';
 import { useHereNow } from './lib/live';
 import type { Profile, Team } from './lib/types';
 import { cn } from './lib/utils';
-import { applyTheme } from './themes';
+import { applyTheme, themeForPreference } from './themes';
 import { Avatar, HereDot } from './components/Avatar';
 import { Brand } from './components/Brand';
 import { NotificationCenter } from './components/NotificationCenter';
 import { Wallpaper } from './components/Wallpaper';
+import { SeasonalSnowfall } from './components/SeasonalSnowfall';
 import { GlassTabBar } from './components/ui/glass-tab-bar';
 import { Toaster, toast } from './components/ui/toast';
 import { Button } from './components/ui/button';
@@ -66,6 +67,7 @@ export function App() {
   return (
     <MotionConfig reducedMotion="user">
       <Wallpaper />
+      <SeasonalSnowfall />
       <Toaster />
       <Shell />
     </MotionConfig>
@@ -149,7 +151,7 @@ function Shell() {
           // Team remains selected until the page reloads.
         }
       }
-      applyTheme(me.theme, me.colour);
+      applyTheme(themeForPreference(me.theme), me.colour);
       const contextualPeople = people.map((p) => p.id === userId ? me : { ...p, team_is_personal: team?.is_personal });
       let skipped = false;
       try {

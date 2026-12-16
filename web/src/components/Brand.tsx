@@ -1,6 +1,8 @@
 import { useId } from 'react';
 import { ORG_NAME, APP_NAME } from '@/lib/config';
 import { cn, rem } from '@/lib/utils';
+import { isFestiveSeason } from '@/themes';
+import { SantaHatLogo } from './ui/santa-hat-logo';
 
 // The Simulation logo, traced from the brand picture: a ring holding four bars. The top three run
 // straight past the centre before turning back round it; the last opens into a leaf.
@@ -30,6 +32,28 @@ function Lines() {
  */
 export function BrandMark({ size = 36, className }: { size?: number; className?: string }) {
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
+  if (isFestiveSeason()) {
+    return (
+      <span className={cn('relative inline-block shrink-0', className)} style={{ width: rem(size), height: rem(size) }}>
+        <SantaHatLogo
+          className="size-full"
+          src="/icon.svg"
+          hat="/santa-hat.svg"
+          alt="Simulation logo wearing a Santa hat"
+          logoSize={0.84}
+          logoBase={0.96}
+          hatWidth={0}
+          hatX={0.68}
+          hatY={0.04}
+          hatRotate={12}
+          snow={0}
+          ground={false}
+          interactive={false}
+        />
+        <img src="/santa-hat.svg" alt="" aria-hidden="true" className="pointer-events-none absolute top-[4%] right-[1%] z-[1] w-[48%] drop-shadow-sm" />
+      </span>
+    );
+  }
   const body = `sim-body-${uid}`;
   const shadow = `sim-shadow-${uid}`;
   const small = size < 44;

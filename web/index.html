@@ -25,6 +25,10 @@
           colour = localStorage.getItem('person-colour') || '';
           size = Number(localStorage.getItem('app-size')) || 1;
         } catch (e) {}
+        var now = new Date();
+        var festive = (now.getMonth() === 11 && now.getDate() >= 1) || (now.getMonth() === 0 && now.getDate() <= 7);
+        if (festive && theme === 'meulic') theme = 'christmas';
+        if (!festive && theme === 'christmas') theme = 'meulic';
         root.dataset.themeId = theme;
         var dark = theme === 'original' || (theme !== 'white' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
         if (dark) root.classList.add('dark');
