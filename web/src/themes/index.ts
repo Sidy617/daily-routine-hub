@@ -33,9 +33,26 @@ export const THEMES: Theme[] = [
     dark: 'always',
     preview: { sky: '#030712', card: '#111827', ink: '#f3f4f6', tint: '#06b6d4' },
   },
+  {
+    id: 'christmas',
+    name: 'Christmas',
+    by: 'Simulation Routine',
+    note: 'A winter sky, soft snow and seasonal details',
+    dark: 'device',
+    preview: { sky: 'linear-gradient(160deg, #c5d4e3, #e8eef2 62%, #f2e9e3)', card: 'rgb(249 252 254 / 0.82)', ink: '#15202a', tint: '#9b3340' },
+  },
 ];
 
 export const DEFAULT_THEME = 'meulic';
+
+export function isFestiveSeason(date = new Date()) {
+  return (date.getMonth() === 11 && date.getDate() >= 1) || (date.getMonth() === 0 && date.getDate() <= 7);
+}
+
+/** New and default-theme profiles use Christmas during the holiday season. */
+export function themeForPreference(id: string, date = new Date()) {
+  return id === DEFAULT_THEME && isFestiveSeason(date) ? 'christmas' : id;
+}
 
 const prefersDark = () => window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
 

@@ -3,6 +3,7 @@ import { motion } from 'motion/react';
 import { db } from '@/lib/api';
 import { avatarUrl } from '@/lib/avatars';
 import { cn } from '@/lib/utils';
+import { isFestiveSeason } from '@/themes';
 import { Brand } from '@/components/Brand';
 import { Button } from '@/components/ui/button';
 import { Input, Label } from '@/components/ui/field';
@@ -120,8 +121,11 @@ function CommunityMark() {
     <div className="mt-7 flex items-center gap-3" aria-label="A community of people" role="img">
       <div className="flex -space-x-2.5">
         {avatars.map((avatar) => (
-          <span key={avatar} className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-full bg-fill ring-2 ring-[var(--glass-strong)]">
-            <img src={avatarUrl(avatar)} alt="" draggable={false} className="size-[94%] object-contain" />
+          <span key={avatar} className="relative grid size-10 shrink-0 place-items-center rounded-full bg-fill ring-2 ring-[var(--glass-strong)]">
+            <span className="absolute inset-0 grid place-items-center overflow-hidden rounded-full">
+              <img src={avatarUrl(avatar)} alt="" draggable={false} className="size-[94%] object-contain" />
+            </span>
+            {isFestiveSeason() && <img src="/santa-hat.svg" alt="" aria-hidden="true" className="pointer-events-none absolute -top-[7%] right-[3%] z-[1] w-[46%] drop-shadow-sm" />}
           </span>
         ))}
       </div>

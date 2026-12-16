@@ -7,6 +7,9 @@ A theme is one CSS file of tokens. Anyone in the team can make one, and anyone c
 | `meulic` | Meulic | Glass over a sky that follows the sun through the day; stars on dark nights; your colour as the tint; light or dark with the device |
 | `white` | Meulic | Pure white, cards with fine edges, only the sun's light moving over it; always light |
 | `original` | The first design | Dark with cyan, monospace times, capital labels; always dark |
+| `christmas` | Simulation Routine | A winter sky, soft snowfall, and seasonal details; light or dark with the device |
+
+From Dec 1 through Jan 7, profiles still set to the normal Meulic default use Christmas automatically. The normal default returns after Jan 7; any other saved theme remains their choice.
 
 The size of everything (85% to 120%) is not part of a theme: each person sets it per device in **Me > Appearance > Size**.
 

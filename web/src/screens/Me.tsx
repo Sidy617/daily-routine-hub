@@ -10,7 +10,7 @@ import { readOldDays, readOldWeekGoals } from '@/lib/importOld';
 import { minutesOf } from '@/lib/now';
 import type { Block, Profile, Team } from '@/lib/types';
 import { cn } from '@/lib/utils';
-import { APP_SIZES, THEMES, applyAppSize, applyTheme, savedAppSize } from '@/themes';
+import { APP_SIZES, THEMES, applyAppSize, applyTheme, savedAppSize, themeForPreference } from '@/themes';
 import { Avatar } from '@/components/Avatar';
 import { Brand } from '@/components/Brand';
 import { Group, Row } from '@/components/List';
@@ -392,14 +392,14 @@ function ThemeSheet({ open, onOpenChange, me, onPick }: { open: boolean; onOpenC
     >
       <div className="grid grid-cols-2 gap-3 pb-2">
         {THEMES.map((t) => {
-          const on = me.theme === t.id;
+          const on = themeForPreference(me.theme) === t.id;
           return (
             <button
               key={t.id}
               type="button"
               aria-pressed={on}
               onClick={() => {
-                applyTheme(t.id, me.colour);
+                applyTheme(themeForPreference(t.id), me.colour);
                 onPick(t.id);
               }}
               className={cn('overflow-hidden rounded-[18px] bg-fill text-left transition-transform active:scale-[0.98]', on && 'ring-[2.5px] ring-tint')}
