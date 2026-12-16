@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import { BookOpen, ChevronRight, Flag, HandHeart, Moon, Plus, RotateCcw, Target, X } from 'lucide-react';
 import { bringOver, getMonthGoals, getWeekGoals, linesOn, openMyDay, readDay, saveMonthGoals, saveWeekGoals, unfinishedOn, updateTask } from '@/lib/api';
@@ -14,15 +14,15 @@ import { AddSheet, AutoField, ReviewSheet, TaskSheet } from '@/components/DayShe
 import { DateMenu } from '@/components/DateMenu';
 import { LiveClock } from '@/components/LiveClock';
 import { LargeTitle, Screen, stagger } from '@/components/Screen';
-import { PostSheet } from '@/components/Board';
 import { Segment } from '@/components/Segment';
 import { ShareButton } from '@/components/ShareCard';
-import { WeeklyRecap } from '@/components/WeeklyRecap';
 import { Button } from '@/components/ui/button';
 import { Sheet } from '@/components/ui/sheet';
 import { toast } from '@/components/ui/toast';
 
 const NEXT: Record<Task['status'], Task['status']> = { todo: 'done', half: 'done', done: 'todo' };
+const WeeklyRecap = lazy(() => import('@/components/WeeklyRecap').then((m) => ({ default: m.WeeklyRecap })));
+const PostSheet = lazy(() => import('@/components/Board').then((m) => ({ default: m.PostSheet })));
 
 /** My day. A past day with no record is never made up: it shows as empty until I add it. */
 export function Today({ me, team, people, date }: { me: Profile; team: Team; people: Profile[]; date?: string }) {
@@ -154,7 +154,11 @@ export function Today({ me, team, people, date }: { me: Profile; team: Team; peo
       {full && (
         <motion.div variants={stagger.container} initial="initial" animate="animate" className="flex flex-col gap-3">
           {isToday && <NowCard full={full} />}
-          {isToday && <WeeklyRecap me={me} people={people} team={team} isToday={isToday} />}
+          {isToday && team.weekly_recap_enabled && (
+            <Suspense fallback={null}>
+              <WeeklyRecap me={me} people={people} team={team} isToday={isToday} />
+            </Suspense>
+          )}
 
           {isToday && carryItems.length > 0 && !carryGone && (
             <motion.section variants={stagger.item} className="glass flex items-center gap-3 rounded-card p-3 pl-4">
@@ -231,16 +235,20 @@ export function Today({ me, team, people, date }: { me: Profile; team: Team; peo
           />
           <ReviewSheet open={review} onOpenChange={setReview} full={full} onChange={setFull} />
           <GoalsSheet open={goals} onOpenChange={setGoals} me={me} day={day} />
-          <PostSheet
-            open={!!writing}
-            onOpenChange={(o) => !o && setWriting(null)}
-            me={me}
-            team={team}
-            people={people}
-            topics={[]}
-            edit={writing?.edit}
-            onSaved={() => lines.reload()}
-          />
+          {writing && (
+            <Suspense fallback={null}>
+              <PostSheet
+                open
+                onOpenChange={(o) => !o && setWriting(null)}
+                me={me}
+                team={team}
+                people={people}
+                topics={[]}
+                edit={writing.edit}
+                onSaved={() => lines.reload()}
+              />
+            </Suspense>
+          )}
         </>
       )}
     </Screen>
