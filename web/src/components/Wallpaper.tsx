@@ -4,6 +4,13 @@ import { minutesNow, skyAt } from '@/lib/sky';
 
 const COLOURS = ['top', 'horizon', 'sun', 'glow'] as const;
 
+function sceneFor(phase: ReturnType<typeof skyAt>['from']) {
+  if (phase === 'night') return 'night';
+  if (phase === 'dawn') return 'dawn';
+  if (phase === 'sunset' || phase === 'dusk') return 'sunset';
+  return 'day';
+}
+
 /** Puts this minute's sky on <html>: the two phases of the day it is between and how far, and where the
  *  sun or moon is. Each theme gives the phases their colours (--phase-<phase>-top and so on). */
 export function paintSky(date = new Date()) {
@@ -14,6 +21,10 @@ export function paintSky(date = new Date()) {
     root.style.setProperty(`--sky-b-${c}`, `var(--phase-${s.to}-${c})`);
   }
   root.style.setProperty('--sky-t', `${Math.round(s.t * 1000) / 10}%`);
+  root.style.setProperty('--season-scene-a', `url('/scenes/${sceneFor(s.from)}.webp')`);
+  root.style.setProperty('--season-scene-b', `url('/scenes/${sceneFor(s.to)}.webp')`);
+  root.style.setProperty('--season-scene-a-opacity', String(1 - s.t));
+  root.style.setProperty('--season-scene-b-opacity', String(s.t));
   root.style.setProperty('--sun-x', `${s.body.x}%`);
   root.style.setProperty('--sun-y', `${s.body.y}%`);
   root.dataset.sun = s.body.sun ? 'up' : 'down';
@@ -38,6 +49,9 @@ export function Wallpaper() {
   useOnReturn(() => paintSky());
   return (
     <div className="wallpaper" aria-hidden="true">
+      <div className="season-scene season-scene-a" />
+      <div className="season-scene season-scene-b" />
+      <div className="season-scene-veil" />
       <div className="sky-sun" />
       <div className="sky-stars" />
     </div>

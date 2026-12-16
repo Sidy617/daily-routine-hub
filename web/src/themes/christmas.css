@@ -119,15 +119,33 @@
   --phase-dusk-glow: rgb(73 99 138 / 0.25);
 }
 
+:root[data-theme-id='christmas'].dark .wallpaper > .season-scene-veil {
+  background: linear-gradient(180deg, rgb(5 13 20 / 0.34), rgb(5 13 20 / 0.46));
+}
+
 :root[data-theme-id='christmas'] .sky-sun {
   background: radial-gradient(circle 64vmax at var(--sun-at), var(--sky-sun) 0%, color-mix(in oklab, var(--sky-sun) 34%, transparent) 20%, transparent 68%);
   animation: sun-rise 2.6s var(--ease-out-soft) both;
+}
+
+:root[data-theme-id='christmas'] .wallpaper > .season-scene {
+  display: block;
+}
+
+:root[data-theme-id='christmas'] .wallpaper > .season-scene-veil {
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.42), rgb(255 255 255 / 0.5));
+}
+
+:root:not([data-theme-id='christmas']) .wallpaper > .season-scene,
+:root:not([data-theme-id='christmas']) .wallpaper > .season-scene-veil {
+  display: none;
 }
 
 :root[data-theme-id='christmas'] .wallpaper::before {
   content: '';
   position: absolute;
   inset: -30%;
+  z-index: 3;
   background:
     radial-gradient(32% 26% at 26% 33%, var(--sky-glow) 0%, transparent 70%),
     radial-gradient(28% 22% at 72% 68%, color-mix(in oklab, var(--sky-sun) 42%, transparent) 0%, transparent 72%);
@@ -136,6 +154,11 @@
   pointer-events: none;
 }
 
+:root[data-theme-id='christmas'] .wallpaper::after {
+  z-index: 4;
+}
+
 @media (prefers-reduced-motion: reduce) {
   :root[data-theme-id='christmas'] .wallpaper::before { animation: none; }
+  .wallpaper > .season-scene { transition: none; }
 }
