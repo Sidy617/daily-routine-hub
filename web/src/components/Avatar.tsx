@@ -7,26 +7,44 @@ import { isFestiveSeason } from '@/themes';
 
 type Person = { name: string; colour: string; photo_url?: string | null; avatar?: string | null };
 
+const photoDownloads = new Map<string, Promise<string | null>>();
+
+function loadPrivatePhoto(path: string): Promise<string | null> {
+  const existing = photoDownloads.get(path);
+  if (existing) return existing;
+
+  const pending = db.storage.from('avatars').download(path).then(({ data, error }) => {
+    if (error || !data) {
+      photoDownloads.delete(path);
+      return null;
+    }
+    return URL.createObjectURL(data);
+  }).catch(() => {
+    photoDownloads.delete(path);
+    return null;
+  });
+  photoDownloads.set(path, pending);
+  return pending;
+}
+
 /** A photo, or the person's 3D avatar on a soft wash of their colour. */
 export function Avatar({ person, size = 40, className }: { person: Person; size?: number; className?: string }) {
-  const [photo, setPhoto] = useState<string | null>(null);
   const path = photoObjectPath(person.photo_url);
+  const [photo, setPhoto] = useState<string | null>(null);
   useEffect(() => {
     let alive = true;
-    if (!path) {
-      setPhoto(null);
-      return;
-    }
-    db.storage.from('avatars').createSignedUrl(path, 3600).then(({ data }) => {
-      if (alive) setPhoto(data?.signedUrl ?? null);
-    }).catch(() => {
-      if (alive) setPhoto(null);
+    setPhoto(null);
+    if (!path) return () => { alive = false; };
+    loadPrivatePhoto(path).then((url) => {
+      if (alive) setPhoto(url);
     });
     return () => { alive = false; };
   }, [path]);
-  const url = photo ?? avatarUrl(avatarKey(person));
-  const isPhoto = !!photo;
+
   const [failed, setFailed] = useState<string | null>(null);
+  const fallback = avatarUrl(avatarKey(person));
+  const isPhoto = !!photo && failed !== photo;
+  const url = isPhoto ? photo : fallback;
   const broken = failed === url;
   return (
     <span
@@ -43,15 +61,18 @@ export function Avatar({ person, size = 40, className }: { person: Person; size?
             {(person.name.trim()[0] ?? '?').toUpperCase()}
           </span>
         ) : (
-          <img
-            src={url}
-            alt=""
-            draggable={false}
-            loading="lazy"
-            decoding="async"
-            onError={() => setFailed(url)}
-            className={isPhoto ? 'size-full object-cover' : 'size-[86%] translate-y-[7%] object-contain'}
-          />
+          <>
+            {isPhoto && <img src={fallback} alt="" draggable={false} className="size-[86%] translate-y-[7%] object-contain" />}
+            <img
+              src={url}
+              alt=""
+              draggable={false}
+              loading="lazy"
+              decoding="async"
+              onError={() => setFailed(url)}
+              className={isPhoto ? 'absolute inset-0 size-full object-cover' : 'size-[86%] translate-y-[7%] object-contain'}
+            />
+          </>
         )}
       </span>
       {isFestiveSeason() && <img src="/santa-hat.svg" alt="" aria-hidden="true" className="pointer-events-none absolute -top-[7%] right-[3%] z-[1] w-[46%] drop-shadow-sm" />}
