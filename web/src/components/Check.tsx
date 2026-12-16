@@ -42,7 +42,8 @@ export function Check({ status, onToggle, label, className }: { status: Status; 
       whileTap={{ scale: 0.82 }}
       transition={{ type: 'spring', stiffness: 600, damping: 20 }}
       onClick={() => {
-        haptic();
+        const festiveCompletion = status !== 'done' && document.documentElement.dataset.themeId === 'christmas';
+        haptic(festiveCompletion ? 'festive' : 'tap');
         onToggle();
       }}
       className={cn('-ml-2 grid size-10 shrink-0 place-items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-tint/50', className)}
