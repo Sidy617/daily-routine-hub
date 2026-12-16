@@ -42,7 +42,7 @@ export function BrandMark({ size = 36, className }: { size?: number; className?:
           alt="Simulation logo wearing a Santa hat"
           logoSize={0.84}
           logoBase={0.96}
-          hatWidth={0.7}
+          hatWidth={0}
           hatX={0.68}
           hatY={0.04}
           hatRotate={12}
@@ -50,6 +50,7 @@ export function BrandMark({ size = 36, className }: { size?: number; className?:
           ground={false}
           interactive={false}
         />
+        <img src="/santa-hat.svg" alt="" aria-hidden="true" className="christmas-brand-hat pointer-events-none absolute top-[4%] right-[1%] z-[1] w-[48%] drop-shadow-sm" />
       </span>
     );
   }
