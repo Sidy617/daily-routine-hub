@@ -16,8 +16,6 @@ import { SeasonalSnowfall } from './components/SeasonalSnowfall';
 import { GlassTabBar } from './components/ui/glass-tab-bar';
 import { Toaster, toast } from './components/ui/toast';
 import { Button } from './components/ui/button';
-import { SignIn } from './screens/SignIn';
-import { Today } from './screens/Today';
 import { canSee } from './lib/people';
 
 // Screens not needed for the first view load when first opened, so the app opens faster.
@@ -25,6 +23,8 @@ const Setup = lazy(() => import('./screens/Setup').then((m) => ({ default: m.Set
 const TeamScreen = lazy(() => import('./screens/Team').then((m) => ({ default: m.TeamScreen })));
 const Person = lazy(() => import('./screens/Person').then((m) => ({ default: m.Person })));
 const Me = lazy(() => import('./screens/Me').then((m) => ({ default: m.Me })));
+const SignIn = lazy(() => import('./screens/SignIn').then((m) => ({ default: m.SignIn })));
+const Today = lazy(() => import('./screens/Today').then((m) => ({ default: m.Today })));
 
 interface Ctx {
   me: Profile;
@@ -173,7 +173,13 @@ function Shell() {
   useOnReturn(load);
 
   if (session === undefined) return <Splash />;
-  if (!session) return <SignIn />;
+  if (!session) {
+    return (
+      <Suspense fallback={<Splash />}>
+        <SignIn />
+      </Suspense>
+    );
+  }
   if (error)
     return (
       <div className="mx-auto flex min-h-dvh max-w-sm flex-col items-center justify-center gap-3 px-6 text-center">
