@@ -190,9 +190,29 @@
   inset: 0;
   pointer-events: none;
 }
+.wallpaper > .season-scene {
+  z-index: 0;
+  background-image: var(--season-scene-a);
+  background-position: center;
+  background-size: cover;
+  opacity: var(--season-scene-a-opacity, 0);
+  transform: scale(1.025);
+  transition: opacity 58s linear;
+}
+.wallpaper > .season-scene-b {
+  background-image: var(--season-scene-b);
+  opacity: var(--season-scene-b-opacity, 0);
+}
+.wallpaper > .season-scene-veil {
+  z-index: 1;
+}
 /* The sun's layer reaches above the screen, so it can rise into place without its edge showing. */
 .wallpaper > .sky-sun {
+  z-index: 2;
   top: -35%;
+}
+.wallpaper > .sky-stars {
+  z-index: 3;
 }
 /* When the app opens, the sun rises into its place. */
 @keyframes sun-rise {
