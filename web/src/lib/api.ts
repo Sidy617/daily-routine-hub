@@ -324,6 +324,29 @@ export async function markAllNotificationsRead() {
   must(await db.from('notifications').update({ read_at: new Date().toISOString() }).is('read_at', null));
 }
 
+// Task reminders -----------------------------------------------------------
+
+export async function saveTaskReminderSubscription(userId: string, subscription: PushSubscriptionJSON, timezone: string) {
+  if (!subscription.endpoint || !subscription.keys?.auth || !subscription.keys.p256dh) throw new Error('The browser returned an incomplete push subscription.');
+  must(await db.from('task_reminder_subscriptions').upsert({
+    user_id: userId,
+    endpoint: subscription.endpoint,
+    subscription,
+    timezone,
+  }, { onConflict: 'endpoint' }));
+}
+
+export async function removeTaskReminderSubscription(endpoint: string) {
+  must(await db.from('task_reminder_subscriptions').delete().eq('endpoint', endpoint));
+}
+
+export async function syncTaskReminderTimezone(endpoint: string, timezone: string): Promise<boolean> {
+  const row = must(await db.from('task_reminder_subscriptions').select('id,timezone').eq('endpoint', endpoint).maybeSingle()) as { id: string; timezone: string } | null;
+  if (!row) return false;
+  if (row.timezone !== timezone) must(await db.from('task_reminder_subscriptions').update({ timezone }).eq('id', row.id));
+  return true;
+}
+
 // Carrying unfinished tasks over --------------------------------------------
 
 export interface Unfinished {

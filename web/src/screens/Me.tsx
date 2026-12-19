@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ALargeSmall, Archive, Camera, Check as CheckIcon, ChevronLeft, History, ImageUp, LogOut, Palette, Plus, Radio, Sparkles, Trash2, Users } from 'lucide-react';
-import { clearMyPhoto, db, getBlocks, importDays, saveRoutine, setMyPhoto, setTeamSharing, updateProfile } from '@/lib/api';
+import { ALargeSmall, Archive, BellRing, Camera, Check as CheckIcon, ChevronLeft, History, ImageUp, LogOut, Palette, Plus, Radio, Sparkles, Trash2, Users } from 'lucide-react';
+import { clearMyPhoto, db, getBlocks, importDays, removeTaskReminderSubscription, saveRoutine, saveTaskReminderSubscription, setMyPhoto, setTeamSharing, syncTaskReminderTimezone, updateProfile } from '@/lib/api';
 import { CHARACTERS, CHARACTER_NAMES, TONES, TONE_SWATCHES, avatarKey, avatarUrl, splitKey, squarePhoto } from '@/lib/avatars';
 import { PERSON_COLOURS, TILE } from '@/lib/colours';
 import { QUARTER_HOURS, hm, todayISO } from '@/lib/dates';
@@ -159,6 +159,12 @@ export function Me({ me, team, onProfile, openDay }: { me: Profile; team: Team; 
           </Group>
         </motion.div>
 
+        <motion.div variants={stagger.item}>
+          <Group title="Reminders">
+            <TaskRemindersRow userId={me.id} />
+          </Group>
+        </motion.div>
+
         {!team.is_personal && (
           <motion.div variants={stagger.item}>
             <Group title="Privacy">
@@ -213,6 +219,109 @@ export function Me({ me, team, onProfile, openDay }: { me: Profile; team: Team; 
       />
     </Screen>
   );
+}
+
+function TaskRemindersRow({ userId }: { userId: string }) {
+  const [enabled, setEnabled] = useState(false);
+  const [permission, setPermission] = useState<NotificationPermission | 'unsupported'>(() =>
+    typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported',
+  );
+  const [busy, setBusy] = useState(false);
+
+  const supported = typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && window.isSecureContext;
+
+  useEffect(() => {
+    if (!supported) return;
+    let live = true;
+    navigator.serviceWorker.getRegistration().then(async (registration) => {
+      if (!registration || !live) return;
+      const subscription = await registration.pushManager.getSubscription();
+      if (live && subscription) {
+        try {
+          const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+          setEnabled(await syncTaskReminderTimezone(subscription.endpoint, timezone));
+        } catch {
+          setEnabled(false);
+        }
+        setPermission(Notification.permission);
+      }
+    }).catch(() => undefined);
+    return () => { live = false; };
+  }, [supported]);
+
+  async function setReminders(next: boolean) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      if (!supported) throw new Error('Push reminders are not available in this browser. On iPhone, add the app to your Home Screen first.');
+      if (!next) {
+        const registration = await navigator.serviceWorker.getRegistration();
+        const subscription = await registration?.pushManager.getSubscription();
+        if (subscription) {
+          const endpoint = subscription.endpoint;
+          await subscription.unsubscribe();
+          await removeTaskReminderSubscription(endpoint);
+        }
+        setEnabled(false);
+        toast('Task reminders turned off on this device');
+        return;
+      }
+
+      const publicKey = import.meta.env.VITE_VAPID_PUBLIC_KEY as string | undefined;
+      if (!publicKey) throw new Error('Push is not configured yet. Add the VITE_VAPID_PUBLIC_KEY from the setup guide.');
+      const nextPermission = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+      setPermission(nextPermission);
+      if (nextPermission !== 'granted') throw new Error(nextPermission === 'denied' ? 'Allow notifications in your browser settings, then try again.' : 'Notification permission was not granted.');
+
+      const registration = await navigator.serviceWorker.register('/service-worker.js');
+      const subscription = await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: decodeBase64Url(publicKey),
+      });
+      await saveTaskReminderSubscription(userId, subscription.toJSON(), Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
+      setEnabled(true);
+      toast('Task reminders enabled on this device');
+    } catch (error) {
+      toast(taskReminderError(error), true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const detail = !supported
+    ? 'Not available in this browser'
+    : enabled
+      ? 'On for this device'
+      : permission === 'denied'
+        ? 'Blocked in browser settings'
+        : 'At the start of each block';
+
+  return (
+    <Row
+      icon={<BellRing />}
+      tile={TILE.blue}
+      label="Task reminders"
+      sub={detail}
+      below={<span className="text-sub text-ink-2">Notifications are sent at the start of each block, with its unfinished tasks. This device’s time zone is used.</span>}
+      control={<Switch aria-label="Task reminders" checked={enabled} disabled={busy || !supported} onCheckedChange={setReminders} />}
+    />
+  );
+}
+
+function taskReminderError(error: unknown): string {
+  const message = error instanceof Error ? error.message : '';
+  if (/PGRST205|task_reminder_subscriptions|schema cache|could not find the table/i.test(message)) {
+    return 'Task reminders are not deployed yet. Apply the reminder migration to Supabase, then try again.';
+  }
+  return message || 'Could not update task reminders.';
+}
+
+function decodeBase64Url(value: string): ArrayBuffer {
+  const padded = value.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - value.length % 4) % 4);
+  const decoded = atob(padded);
+  const bytes = new Uint8Array(decoded.length);
+  for (let i = 0; i < decoded.length; i++) bytes[i] = decoded.charCodeAt(i);
+  return bytes.buffer as ArrayBuffer;
 }
 
 function OldDaysRow({ me, days, goals }: { me: Profile; days: ReturnType<typeof readOldDays>; goals: ReturnType<typeof readOldWeekGoals> }) {
