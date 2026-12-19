@@ -347,6 +347,20 @@ export async function syncTaskReminderTimezone(endpoint: string, timezone: strin
   return true;
 }
 
+export async function sendTaskReminderTest(endpoint: string): Promise<void> {
+  const { data, error } = await db.functions.invoke<{ sent: boolean }>('send-task-reminder-test', { body: { endpoint } });
+  if (error) {
+    const context = (error as { context?: unknown }).context;
+    if (context instanceof Response) {
+      const body = await context.json().catch(() => null) as { error?: string } | null;
+      if (body?.error) throw new Error(body.error);
+      if (context.status === 404) throw new Error('The test sender is not deployed in Supabase yet.');
+    }
+    throw new Error(error.message);
+  }
+  if (!data?.sent) throw new Error('The test notification was not sent.');
+}
+
 // Carrying unfinished tasks over --------------------------------------------
 
 export interface Unfinished {

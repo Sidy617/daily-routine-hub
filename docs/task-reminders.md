@@ -10,9 +10,10 @@ The public VAPID key is defined in `web/src/lib/config.ts`, so Vercel does not n
 
 ## Supabase backend
 
-1. Apply both task reminder migrations to the production Supabase project, in timestamp order:
+1. Apply all task reminder migrations to the production Supabase project, in timestamp order:
    - `supabase/migrations/20261219000000_task_reminders.sql`
    - `supabase/migrations/20261220000000_task_reminder_copy_rotation.sql`
+   - `supabase/migrations/20261221000000_task_reminder_test_cooldown.sql`
 2. In Supabase Edge Function secrets, set `VAPID_PUBLIC_KEY` to the exact public key in `web/src/lib/config.ts`, `VAPID_PRIVATE_KEY` to the matching private key from the ignored `.env.push.local`, and `VAPID_SUBJECT` to a real operator contact such as `mailto:you@example.com`.
 
    Or, after replacing the example `VAPID_SUBJECT` in `.env.push.local`, set the file's values with the CLI:
@@ -21,12 +22,13 @@ The public VAPID key is defined in `web/src/lib/config.ts`, so Vercel does not n
    supabase secrets set --env-file .env.push.local
    ```
 
-   Supabase provides `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` to Edge Functions. Keep the service-role key and VAPID private key in Supabase secrets or Vault, never in the web app, Vercel frontend variables, or source control.
+   Supabase provides `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` to Edge Functions. Keep the service-role key and VAPID private key in Supabase secrets or Vault, never in the web app, Vercel frontend variables, or source control.
 
-3. Deploy the function:
+3. Deploy both Edge Functions:
 
    ```powershell
    supabase functions deploy send-task-reminders
+   supabase functions deploy send-task-reminder-test
    ```
 
 4. In the Supabase Dashboard, enable `pg_cron`, `pg_net` and `vault`. Store the project URL and service-role key in Vault:
@@ -61,4 +63,4 @@ The public VAPID key is defined in `web/src/lib/config.ts`, so Vercel does not n
 
 Automated reminder logic tests are included in `npm test`. They cover skipping completed/empty blocks, task-specific copy, truncation, and rotation away from recently used wording.
 
-For a live test, first run `npm run check` in the web app. In **Me → Reminders**, enable notifications on the device. Add a temporary block starting at the next quarter-hour with an unfinished task and save it. The routine editor updates today's open day. Keep the browser open and wait up to two minutes after the block starts; the notification should name the block and include the unfinished task. Mark every task in another test block complete before its start time; no notification should arrive for that block. Remove temporary blocks after testing. For a background test, repeat with the browser closed. On iPhone or iPad, install the Vercel site from Safari's **Add to Home Screen** before enabling notifications.
+For an immediate push test, first run `npm run check`. In **Me → Reminders**, enable notifications on the device, then tap **Send test notification**. It sends a real push through Supabase to that device and can be used once per minute. For a scheduled test, add a temporary block starting at the next quarter-hour with an unfinished task and save it. The routine editor updates today's open day. Keep the browser open and wait up to two minutes after the block starts; the notification should name the block and include the unfinished task. Mark every task in another test block complete before its start time; no notification should arrive for that block. Remove temporary blocks after testing. For a background test, repeat with the browser closed. On iPhone or iPad, install the Vercel site from Safari's **Add to Home Screen** before enabling notifications.

@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ALargeSmall, Archive, BellRing, Camera, Check as CheckIcon, ChevronLeft, History, ImageUp, LogOut, Palette, Plus, Radio, Sparkles, Trash2, Users } from 'lucide-react';
+import { ALargeSmall, Archive, BellRing, Camera, Check as CheckIcon, ChevronLeft, History, ImageUp, LogOut, Palette, Plus, Radio, Send, Sparkles, Trash2, Users } from 'lucide-react';
 import { VAPID_PUBLIC_KEY } from '@/lib/config';
-import { clearMyPhoto, db, getBlocks, importDays, removeTaskReminderSubscription, saveRoutine, saveTaskReminderSubscription, setMyPhoto, setTeamSharing, syncTaskReminderTimezone, updateProfile } from '@/lib/api';
+import { clearMyPhoto, db, getBlocks, importDays, removeTaskReminderSubscription, saveRoutine, saveTaskReminderSubscription, sendTaskReminderTest, setMyPhoto, setTeamSharing, syncTaskReminderTimezone, updateProfile } from '@/lib/api';
 import { CHARACTERS, CHARACTER_NAMES, TONES, TONE_SWATCHES, avatarKey, avatarUrl, splitKey, squarePhoto } from '@/lib/avatars';
 import { PERSON_COLOURS, TILE } from '@/lib/colours';
 import { QUARTER_HOURS, hm, todayISO } from '@/lib/dates';
@@ -228,6 +228,7 @@ function TaskRemindersRow({ userId }: { userId: string }) {
     typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported',
   );
   const [busy, setBusy] = useState(false);
+  const [sendingTest, setSendingTest] = useState(false);
 
   const supported = typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && window.isSecureContext;
 
@@ -287,6 +288,27 @@ function TaskRemindersRow({ userId }: { userId: string }) {
     }
   }
 
+  async function sendTestNotification() {
+    if (sendingTest) return;
+    setSendingTest(true);
+    try {
+      const registration = await navigator.serviceWorker.getRegistration();
+      const subscription = await registration?.pushManager.getSubscription();
+      if (!subscription) {
+        setEnabled(false);
+        throw new Error('This device is not subscribed. Turn task reminders off and on again.');
+      }
+      await sendTaskReminderTest(subscription.endpoint);
+      toast('Test notification sent to this device');
+    } catch (error) {
+      const message = taskReminderError(error);
+      if (/not subscribed|subscription expired/i.test(message)) setEnabled(false);
+      toast(message, true);
+    } finally {
+      setSendingTest(false);
+    }
+  }
+
   const detail = !supported
     ? 'Not available in this browser'
     : enabled
@@ -301,8 +323,18 @@ function TaskRemindersRow({ userId }: { userId: string }) {
       tile={TILE.blue}
       label="Task reminders"
       sub={detail}
-      below={<span className="text-sub text-ink-2">Notifications are sent at block start with its unfinished tasks. Blocks with everything complete are skipped. This device’s time zone is used.</span>}
-      control={<Switch aria-label="Task reminders" checked={enabled} disabled={busy || !supported} onCheckedChange={setReminders} />}
+      below={(
+        <span className="text-sub text-ink-2">
+          <span className="block">Notifications are sent at block start with its unfinished tasks. Blocks with everything complete are skipped. This device's time zone is used.</span>
+          {enabled && (
+            <Button type="button" size="md" variant="quiet" className="mt-2" disabled={sendingTest || busy} onClick={sendTestNotification}>
+              <Send aria-hidden="true" />
+              {sendingTest ? 'Sending…' : 'Send test notification'}
+            </Button>
+          )}
+        </span>
+      )}
+      control={<Switch aria-label="Task reminders" checked={enabled} disabled={busy || sendingTest || !supported} onCheckedChange={setReminders} />}
     />
   );
 }

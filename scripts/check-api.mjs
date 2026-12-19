@@ -55,9 +55,22 @@ for (const [fn, args] of rpcs) await probe(`action ${fn}`, await fetch(`${url}/r
 await probe('columns task_reminder_deliveries?select=message_key', await fetch(
   `${url}/rest/v1/task_reminder_deliveries?select=message_key&limit=0`, { headers },
 ));
+await probe('table task_reminder_test_cooldowns', await fetch(
+  `${url}/rest/v1/task_reminder_test_cooldowns?select=subscription_id&limit=0`, { headers },
+));
+await probe('action claim_task_reminder_test', await fetch(
+  `${url}/rest/v1/rpc/claim_task_reminder_test`, { method: 'POST', headers, body: JSON.stringify({ p_subscription_id: null }) },
+));
+await probe('function send-task-reminder-test', await fetch(
+  `${url}/functions/v1/send-task-reminder-test`, {
+    method: 'POST',
+    headers: { ...headers, authorization: `Bearer ${key}` },
+    body: '{}',
+  },
+));
 
 if (fails.length) {
   console.error(`\n${fails.length} missing in the live database: ${fails.join(', ')}. Apply the migration before merging.`);
   process.exit(1);
 }
-console.log(`\napi ok: ${tables.length} tables, ${embeds.length} links, ${selects.length} column lists, ${rpcs.length} actions, 1 reminder-function schema check`);
+console.log(`\napi ok: ${tables.length} tables, ${embeds.length} links, ${selects.length} column lists, ${rpcs.length} actions, 4 reminder-function checks`);
