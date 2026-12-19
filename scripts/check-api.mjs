@@ -46,6 +46,17 @@ async function probe(label, res) {
   if (missing) fails.push(label);
 }
 
+async function probeFunctionCors(label, res, requestedHeaders) {
+  const allowedOrigin = res.headers.get('access-control-allow-origin');
+  const allowedMethods = (res.headers.get('access-control-allow-methods') ?? '').toLowerCase().split(/\s*,\s*/);
+  const allowedHeaders = (res.headers.get('access-control-allow-headers') ?? '').toLowerCase().split(/\s*,\s*/);
+  const missingHeaders = requestedHeaders.filter((header) => !allowedHeaders.includes(header));
+  const ok = res.ok && (allowedOrigin === '*' || allowedOrigin === 'https://daily-routine-nine-lovat.vercel.app')
+    && allowedMethods.includes('post') && missingHeaders.length === 0;
+  console.log(`${ok ? 'ok     ' : 'MISSING'}  ${label}  (${res.status}${missingHeaders.length ? ` missing headers: ${missingHeaders.join(',')}` : ''})`);
+  if (!ok) fails.push(label);
+}
+
 for (const t of tables) await probe(`table ${t}`, await fetch(`${url}/rest/v1/${t}?select=*&limit=0`, { headers }));
 for (const [t, rel] of embeds) await probe(`link ${t} -> ${rel}`, await fetch(`${url}/rest/v1/${t}?select=${rel}(*)&limit=0`, { headers }));
 for (const s of selects) await probe(`columns ${s}`, await fetch(`${url}/rest/v1/${s}&limit=0`, { headers }));
@@ -68,9 +79,20 @@ await probe('function send-task-reminder-test', await fetch(
     body: '{}',
   },
 ));
+const testCorsHeaders = ['authorization', 'apikey', 'content-type', 'x-client-info'];
+await probeFunctionCors('CORS preflight send-task-reminder-test', await fetch(
+  `${url}/functions/v1/send-task-reminder-test`, {
+    method: 'OPTIONS',
+    headers: {
+      Origin: 'https://daily-routine-nine-lovat.vercel.app',
+      'Access-Control-Request-Method': 'POST',
+      'Access-Control-Request-Headers': testCorsHeaders.join(','),
+    },
+  },
+), testCorsHeaders);
 
 if (fails.length) {
-  console.error(`\n${fails.length} missing in the live database: ${fails.join(', ')}. Apply the migration before merging.`);
+  console.error(`\n${fails.length} missing in the live Supabase deployment: ${fails.join(', ')}. Deploy the required schema and Edge Function changes before merging.`);
   process.exit(1);
 }
-console.log(`\napi ok: ${tables.length} tables, ${embeds.length} links, ${selects.length} column lists, ${rpcs.length} actions, 4 reminder-function checks`);
+console.log(`\napi ok: ${tables.length} tables, ${embeds.length} links, ${selects.length} column lists, ${rpcs.length} actions, 5 reminder-function checks`);

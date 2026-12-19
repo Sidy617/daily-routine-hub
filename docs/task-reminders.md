@@ -24,12 +24,7 @@ The public VAPID key is defined in `web/src/lib/config.ts`, so Vercel does not n
 
    Supabase provides `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` to Edge Functions. Keep the service-role key and VAPID private key in Supabase secrets or Vault, never in the web app, Vercel frontend variables, or source control.
 
-3. Deploy both Edge Functions:
-
-   ```powershell
-   supabase functions deploy send-task-reminders
-   supabase functions deploy send-task-reminder-test
-   ```
+3. Deploy both Edge Functions in the Supabase Dashboard. Open **Edge Functions** in the same project used by `web/src/lib/config.ts`. Create `send-task-reminder-test` through the editor if it is missing, using `supabase/functions/send-task-reminder-test/index.ts`; update the existing `send-task-reminders` function from `supabase/functions/send-task-reminders/index.ts`. Deploy each function and confirm the exact slugs appear in the Functions list. Keep user JWT verification enabled for the test sender.
 
 4. In the Supabase Dashboard, enable `pg_cron`, `pg_net` and `vault`. Store the project URL and service-role key in Vault:
 
@@ -63,4 +58,4 @@ The public VAPID key is defined in `web/src/lib/config.ts`, so Vercel does not n
 
 Automated reminder logic tests are included in `npm test`. They cover skipping completed/empty blocks, task-specific copy, truncation, and rotation away from recently used wording.
 
-For an immediate push test, first run `npm run check`. In **Me → Reminders**, enable notifications on the device, then tap **Send test notification**. It sends a real push through Supabase to that device and can be used once per minute. For a scheduled test, add a temporary block starting at the next quarter-hour with an unfinished task and save it. The routine editor updates today's open day. Keep the browser open and wait up to two minutes after the block starts; the notification should name the block and include the unfinished task. Mark every task in another test block complete before its start time; no notification should arrive for that block. Remove temporary blocks after testing. For a background test, repeat with the browser closed. On iPhone or iPad, install the Vercel site from Safari's **Add to Home Screen** before enabling notifications.
+For an immediate push test, first run `npm run check`. In **Me → Reminders**, enable notifications on the device, then tap **Send test notification**. It sends a real push through Supabase to that device and can be used once per minute. The function's browser `OPTIONS` preflight must return 2xx and allow `POST`, `authorization`, `apikey`, `content-type`, and `x-client-info`. For a scheduled test, add a temporary block starting at the next quarter-hour with an unfinished task and save it. The routine editor updates today's open day. Keep the browser open and wait up to two minutes after the block starts; the notification should name the block and include the unfinished task. Mark every task in another test block complete before its start time; no notification should arrive for that block. Remove temporary blocks after testing. For a background test, repeat with the browser closed. On iPhone or iPad, install the Vercel site from Safari's **Add to Home Screen** before enabling notifications.

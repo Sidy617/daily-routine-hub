@@ -350,6 +350,9 @@ export async function syncTaskReminderTimezone(endpoint: string, timezone: strin
 export async function sendTaskReminderTest(endpoint: string): Promise<void> {
   const { data, error } = await db.functions.invoke<{ sent: boolean }>('send-task-reminder-test', { body: { endpoint } });
   if (error) {
+    if (error.name === 'FunctionsFetchError') {
+      throw new Error('Could not reach the test sender. Confirm send-task-reminder-test is deployed in this Supabase project and accepts OPTIONS requests.');
+    }
     const context = (error as { context?: unknown }).context;
     if (context instanceof Response) {
       const body = await context.json().catch(() => null) as { error?: string } | null;

@@ -1,23 +1,30 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
 import webpush from 'npm:web-push@3.6.7';
+
+type WebPushSubscription = {
+  endpoint: string;
+  keys: { p256dh: string; auth: string };
+};
 
 type ReminderSubscription = {
   id: string;
   user_id: string;
-  subscription: PushSubscriptionJSON;
-};
-
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-  'Content-Type': 'application/json',
+  subscription: WebPushSubscription;
 };
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
   status,
-  headers: { ...corsHeaders, 'Cache-Control': 'no-store' },
+  headers: { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
 });
+
+function isWebPushSubscription(value: unknown): value is WebPushSubscription {
+  if (!value || typeof value !== 'object') return false;
+  const subscription = value as Partial<WebPushSubscription>;
+  return typeof subscription.endpoint === 'string'
+    && typeof subscription.keys?.p256dh === 'string'
+    && typeof subscription.keys?.auth === 'string';
+}
 
 Deno.serve(async (request) => {
   if (request.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
@@ -64,6 +71,9 @@ Deno.serve(async (request) => {
     .maybeSingle();
   if (subscriptionError) return json({ error: 'Could not find this device reminder subscription' }, 500);
   if (!subscription) return json({ error: 'Turn on task reminders on this device first' }, 404);
+  if (!isWebPushSubscription(subscription.subscription)) {
+    return json({ error: 'This device subscription is incomplete. Turn reminders off and on again.' }, 409);
+  }
 
   const { data: claimed, error: cooldownError } = await db.rpc('claim_task_reminder_test', {
     p_subscription_id: subscription.id,
