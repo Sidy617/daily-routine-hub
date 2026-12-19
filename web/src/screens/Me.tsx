@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { ALargeSmall, Archive, BellRing, Camera, Check as CheckIcon, ChevronLeft, History, ImageUp, LogOut, Palette, Plus, Radio, Sparkles, Trash2, Users } from 'lucide-react';
+import { VAPID_PUBLIC_KEY } from '@/lib/config';
 import { clearMyPhoto, db, getBlocks, importDays, removeTaskReminderSubscription, saveRoutine, saveTaskReminderSubscription, setMyPhoto, setTeamSharing, syncTaskReminderTimezone, updateProfile } from '@/lib/api';
 import { CHARACTERS, CHARACTER_NAMES, TONES, TONE_SWATCHES, avatarKey, avatarUrl, splitKey, squarePhoto } from '@/lib/avatars';
 import { PERSON_COLOURS, TILE } from '@/lib/colours';
@@ -267,8 +268,6 @@ function TaskRemindersRow({ userId }: { userId: string }) {
         return;
       }
 
-      const publicKey = import.meta.env.VITE_VAPID_PUBLIC_KEY as string | undefined;
-      if (!publicKey) throw new Error('Push is not configured yet. Add the VITE_VAPID_PUBLIC_KEY from the setup guide.');
       const nextPermission = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
       setPermission(nextPermission);
       if (nextPermission !== 'granted') throw new Error(nextPermission === 'denied' ? 'Allow notifications in your browser settings, then try again.' : 'Notification permission was not granted.');
@@ -276,7 +275,7 @@ function TaskRemindersRow({ userId }: { userId: string }) {
       const registration = await navigator.serviceWorker.register('/service-worker.js');
       const subscription = await registration.pushManager.subscribe({
         userVisibleOnly: true,
-        applicationServerKey: decodeBase64Url(publicKey),
+        applicationServerKey: decodeBase64Url(VAPID_PUBLIC_KEY),
       });
       await saveTaskReminderSubscription(userId, subscription.toJSON(), Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
       setEnabled(true);
