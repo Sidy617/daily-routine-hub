@@ -293,7 +293,7 @@ function TaskRemindersRow({ userId }: { userId: string }) {
       ? 'On for this device'
       : permission === 'denied'
         ? 'Blocked in browser settings'
-        : 'At the start of each block';
+        : 'At block start, when tasks are unfinished';
 
   return (
     <Row
@@ -301,7 +301,7 @@ function TaskRemindersRow({ userId }: { userId: string }) {
       tile={TILE.blue}
       label="Task reminders"
       sub={detail}
-      below={<span className="text-sub text-ink-2">Notifications are sent at the start of each block, with its unfinished tasks. This device’s time zone is used.</span>}
+      below={<span className="text-sub text-ink-2">Notifications are sent at block start with its unfinished tasks. Blocks with everything complete are skipped. This device’s time zone is used.</span>}
       control={<Switch aria-label="Task reminders" checked={enabled} disabled={busy || !supported} onCheckedChange={setReminders} />}
     />
   );
@@ -310,7 +310,7 @@ function TaskRemindersRow({ userId }: { userId: string }) {
 function taskReminderError(error: unknown): string {
   const message = error instanceof Error ? error.message : '';
   if (/PGRST205|task_reminder_subscriptions|schema cache|could not find the table/i.test(message)) {
-    return 'Task reminders are not deployed yet. Apply the reminder migration to Supabase, then try again.';
+    return 'Task reminders are not deployed yet. Apply the task reminder migrations to Supabase, then try again.';
   }
   return message || 'Could not update task reminders.';
 }

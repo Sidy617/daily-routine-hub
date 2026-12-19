@@ -50,9 +50,14 @@ for (const t of tables) await probe(`table ${t}`, await fetch(`${url}/rest/v1/${
 for (const [t, rel] of embeds) await probe(`link ${t} -> ${rel}`, await fetch(`${url}/rest/v1/${t}?select=${rel}(*)&limit=0`, { headers }));
 for (const s of selects) await probe(`columns ${s}`, await fetch(`${url}/rest/v1/${s}&limit=0`, { headers }));
 for (const [fn, args] of rpcs) await probe(`action ${fn}`, await fetch(`${url}/rest/v1/rpc/${fn}`, { method: 'POST', headers, body: JSON.stringify(args) }));
+// The reminder sender runs with service_role and does not use api.ts, but this
+// column must exist before its updated Edge Function can deploy successfully.
+await probe('columns task_reminder_deliveries?select=message_key', await fetch(
+  `${url}/rest/v1/task_reminder_deliveries?select=message_key&limit=0`, { headers },
+));
 
 if (fails.length) {
   console.error(`\n${fails.length} missing in the live database: ${fails.join(', ')}. Apply the migration before merging.`);
   process.exit(1);
 }
-console.log(`\napi ok: ${tables.length} tables, ${embeds.length} links, ${selects.length} column lists, ${rpcs.length} actions`);
+console.log(`\napi ok: ${tables.length} tables, ${embeds.length} links, ${selects.length} column lists, ${rpcs.length} actions, 1 reminder-function schema check`);

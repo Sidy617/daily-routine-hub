@@ -1,5 +1,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import webpush from 'npm:web-push@3.6.7';
+import { createTaskReminder, type ReminderTask } from '../_shared/task-reminder-copy.ts';
 
 type ReminderSubscription = {
   id: string;
@@ -9,7 +10,7 @@ type ReminderSubscription = {
 };
 type DayRow = { id: string; user_id: string; date: string };
 type DayBlock = { id: string; day_id: string; user_id: string; name: string; starts: string };
-type TaskRow = { day_block_id: string; text: string; status: 'todo' | 'half' | 'done' };
+type TaskRow = ReminderTask & { day_block_id: string };
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
   status,
@@ -82,11 +83,6 @@ Deno.serve(async (request) => {
   const tasksByBlock = new Map<string, TaskRow[]>();
   for (const task of taskResult.data as TaskRow[]) tasksByBlock.set(task.day_block_id, [...(tasksByBlock.get(task.day_block_id) ?? []), task]);
   const blocks = blockResult.data as DayBlock[];
-  const tasksPerBlock = new Map<string, string>();
-  for (const block of blocks) {
-    const names = (tasksByBlock.get(block.id) ?? []).map((task) => task.text.trim()).filter(Boolean);
-    tasksPerBlock.set(block.id, names.length ? `Tasks: ${names.slice(0, 4).join(', ')}${names.length > 4 ? `, +${names.length - 4} more` : ''}` : `Start your ${block.name} block.`);
-  }
 
   let sent = 0;
   for (const context of contexts) {
@@ -94,15 +90,50 @@ Deno.serve(async (request) => {
     if (!day) continue;
     const due = blocks.filter((block) => block.day_id === day.id && block.starts.slice(0, 5) === context.minute);
     for (const block of due) {
+      const pendingTasks = tasksByBlock.get(block.id) ?? [];
+      if (!pendingTasks.some((task) => task.status !== 'done' && task.text.trim())) continue;
+
       const { data: claim, error: claimError } = await db.from('task_reminder_deliveries')
         .upsert({ subscription_id: context.subscription.id, day_block_id: block.id, local_date: context.date }, {
           onConflict: 'subscription_id,day_block_id,local_date', ignoreDuplicates: true,
         }).select('id');
       if (claimError) return json({ error: claimError.message }, 500);
       if (!claim?.length) continue;
+
+      const historySince = new Date(now.getTime() - 15 * 24 * 60 * 60_000).toISOString();
+      const { data: recentMessages, error: historyError } = await db.from('task_reminder_deliveries')
+        .select('message_key')
+        .eq('subscription_id', context.subscription.id)
+        .not('message_key', 'is', null)
+        .gte('created_at', historySince)
+        .order('created_at', { ascending: false })
+        .limit(200);
+      if (historyError) {
+        await db.from('task_reminder_deliveries').delete().eq('id', claim[0].id);
+        return json({ error: historyError.message }, 500);
+      }
+      const reminder = createTaskReminder({
+        userId: context.subscription.user_id,
+        localDate: context.date,
+        blockId: block.id,
+        blockName: block.name,
+        tasks: pendingTasks,
+        recentMessageKeys: (recentMessages ?? []).flatMap((message) => message.message_key ? [message.message_key] : []),
+      });
+      if (!reminder) {
+        await db.from('task_reminder_deliveries').delete().eq('id', claim[0].id);
+        continue;
+      }
+      const { error: messageUpdateError } = await db.from('task_reminder_deliveries')
+        .update({ message_key: reminder.messageKey }).eq('id', claim[0].id);
+      if (messageUpdateError) {
+        await db.from('task_reminder_deliveries').delete().eq('id', claim[0].id);
+        return json({ error: messageUpdateError.message }, 500);
+      }
+
       const payload = JSON.stringify({
-        title: `Time for ${block.name}`,
-        body: tasksPerBlock.get(block.id),
+        title: reminder.title,
+        body: reminder.body,
         tag: `task-reminder:${context.date}:${block.id}`,
         url: `/#/day/${context.date}`,
       });

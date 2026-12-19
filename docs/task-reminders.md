@@ -2,13 +2,17 @@
 
 Task reminders are opt-in and device-specific. Vercel hosts the web app and service worker. Supabase stores browser subscriptions, checks each user's local block schedule every minute, and sends the push. The service worker displays it and opens the matching day when tapped.
 
+Reminders follow the user's planned block times in that device's time zone. A block is eligible only when it has unfinished tasks, and at most one reminder is sent per device, block, and day. The message includes up to three task names. Four short copy styles rotate using the device's recent delivery history to avoid repeating the same wording. This borrows Duolingo's published novelty and eligibility ideas without attempting its large-scale bandit model, which depends on millions of outcomes to learn which copy performs best.
+
 ## Vercel web app
 
 The public VAPID key is defined in `web/src/lib/config.ts`, so Vercel does not need a `VITE_VAPID_PUBLIC_KEY` environment variable. This key is public by design. The VAPID private key must never be added to the frontend or committed. Push the code to the Vercel-connected GitHub branch to build the frontend. The `vercel.json` header keeps `/service-worker.js` fresh.
 
 ## Supabase backend
 
-1. Apply `supabase/migrations/20261219000000_task_reminders.sql` to the production Supabase project.
+1. Apply both task reminder migrations to the production Supabase project, in timestamp order:
+   - `supabase/migrations/20261219000000_task_reminders.sql`
+   - `supabase/migrations/20261220000000_task_reminder_copy_rotation.sql`
 2. In Supabase Edge Function secrets, set `VAPID_PUBLIC_KEY` to the exact public key in `web/src/lib/config.ts`, `VAPID_PRIVATE_KEY` to the matching private key from the ignored `.env.push.local`, and `VAPID_SUBJECT` to a real operator contact such as `mailto:you@example.com`.
 
    Or, after replacing the example `VAPID_SUBJECT` in `.env.push.local`, set the file's values with the CLI:
@@ -55,4 +59,6 @@ The public VAPID key is defined in `web/src/lib/config.ts`, so Vercel does not n
 
 ## Test
 
-In **Me → Reminders**, enable notifications on the device. For an end-to-end test, add a temporary block starting at the next quarter-hour with an unfinished task and save it. The routine editor updates today's open day. Keep the browser open and wait up to two minutes after the block starts. Remove the temporary block after testing. For a background test, repeat with the browser closed. On iPhone or iPad, install the Vercel site from Safari's **Add to Home Screen** before enabling notifications.
+Automated reminder logic tests are included in `npm test`. They cover skipping completed/empty blocks, task-specific copy, truncation, and rotation away from recently used wording.
+
+For a live test, first run `npm run check` in the web app. In **Me → Reminders**, enable notifications on the device. Add a temporary block starting at the next quarter-hour with an unfinished task and save it. The routine editor updates today's open day. Keep the browser open and wait up to two minutes after the block starts; the notification should name the block and include the unfinished task. Mark every task in another test block complete before its start time; no notification should arrive for that block. Remove temporary blocks after testing. For a background test, repeat with the browser closed. On iPhone or iPad, install the Vercel site from Safari's **Add to Home Screen** before enabling notifications.
