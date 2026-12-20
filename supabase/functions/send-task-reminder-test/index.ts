@@ -96,6 +96,14 @@ Deno.serve(async (request) => {
       await db.from('task_reminder_subscriptions').delete().eq('id', subscription.id);
       return json({ error: 'This device subscription expired. Turn reminders off and on again.' }, 410);
     }
+    const { error: cooldownReleaseError } = await db
+      .from('task_reminder_test_cooldowns')
+      .delete()
+      .eq('subscription_id', subscription.id);
+    if (cooldownReleaseError) console.error('Could not release failed task reminder test cooldown');
+    if (statusCode === 401 || statusCode === 403) {
+      return json({ error: 'The push service rejected this device subscription. Turn task reminders off, then on again to refresh it.' }, 409);
+    }
     console.error('Task reminder test push failed', statusCode ?? 'unknown status');
     return json({ error: 'The test push could not be delivered. Check the VAPID settings and try again.' }, 502);
   }
