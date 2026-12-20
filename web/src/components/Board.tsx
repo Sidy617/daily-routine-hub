@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Ellipsis, HandHeart, Lightbulb, MessageCircle, Pencil, Pin, PinOff, Plus, Reply, Send, Target, ThumbsUp, Trash2, X, Flame, BookOpen } from 'lucide-react';
 import { addPost, boardPins, boardPosts, boardReactions, deletePost, editPost, pinPost, react, unpinPost, unreact } from '@/lib/api';
@@ -7,6 +7,7 @@ import { addDays, clock, dayLabel, todayISO } from '@/lib/dates';
 import { clearDraft, draftKey, readDraft, writeDraft } from '@/lib/drafts';
 import { useLoad } from '@/lib/hooks';
 import { useLiveTables } from '@/lib/live';
+import { mentionHandle } from '@/lib/people';
 import type { Pin as PinRow, Post, PostKind, Profile, Reaction, ReactionKind, Team } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { Avatar, HereDot } from './Avatar';
@@ -235,6 +236,24 @@ function dayName(date: string) {
   if (date === today) return 'Today';
   if (date === addDays(today, -1)) return 'Yesterday';
   return dayLabel(date);
+}
+
+function relativeCommentTime(value: string, now: number): string {
+  const created = Date.parse(value);
+  if (!Number.isFinite(created)) return '';
+  const seconds = Math.max(0, Math.floor((now - created) / 1000));
+  if (seconds < 60) return `${seconds}s`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes}m`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h`;
+  const days = Math.floor(hours / 24);
+  if (days < 7) return `${days}d`;
+  const weeks = Math.floor(days / 7);
+  if (weeks < 5) return `${weeks}w`;
+  const months = Math.floor(days / 30);
+  if (months < 12) return `${months}mo`;
+  return `${Math.floor(days / 365)}y`;
 }
 
 /** "Cheer for Kofi and Mia": who a cheer is for, from its tags. */
@@ -610,42 +629,76 @@ function ThreadSheet({
   onAdded: (p: Post) => void;
   onDeleted: (id: string) => void;
 }) {
-  const [text, setText] = useState('');
+  const [draft, setDraftState] = useState<{ text: string; replyToId: string | null }>({ text: '', replyToId: null });
   const [busy, setBusy] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+  const formId = useId();
   const end = useRef<HTMLDivElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
   const last = useRef<Post | null>(null);
   const storageKey = draftKey('line-reply', me.id, post?.id ?? 'closed');
   if (post) last.current = post;
   const shown = post ?? last.current;
+  const comments = post ? [post, ...replies] : [];
+  const commentsById = new Map(comments.map((comment) => [comment.id, comment]));
+  const replyTarget = draft.replyToId ? commentsById.get(draft.replyToId) ?? null : null;
+  const targetPerson = replyTarget ? byId.get(replyTarget.user_id) : undefined;
 
   useEffect(() => {
-    if (post) setText(readDraft(storageKey, ''));
+    if (!post) return;
+    const saved = readDraft<{ text?: string; replyToId?: string | null } | string | null>(storageKey, null);
+    setDraftState(typeof saved === 'string'
+      ? { text: saved, replyToId: null }
+      : { text: typeof saved?.text === 'string' ? saved.text : '', replyToId: typeof saved?.replyToId === 'string' ? saved.replyToId : null });
   }, [post?.id, storageKey]);
 
-  function changeText(value: string) {
-    setText(value);
-    if (post) writeDraft(storageKey, value);
+  useEffect(() => {
+    if (!post) return;
+    setNow(Date.now());
+    const interval = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(interval);
+  }, [post?.id]);
+
+  function changeDraft(next: { text: string; replyToId: string | null }) {
+    setDraftState(next);
+    if (post) writeDraft(storageKey, next);
+  }
+
+  function startReply(target: Post) {
+    const person = byId.get(target.user_id);
+    const handle = person ? mentionHandle(person) : `member-${target.user_id.replace(/-/g, '').slice(0, 8)}`;
+    const rest = draft.text.replace(/^@\S+\s*/, '').trimStart();
+    changeDraft({ text: `@${handle} ${rest}`, replyToId: target.id });
+    window.requestAnimationFrame(() => composer.current?.focus());
   }
 
   useEffect(() => {
     if (!composer.current) return;
     composer.current.style.height = '0px';
     composer.current.style.height = `${Math.min(composer.current.scrollHeight, 112)}px`;
-  }, [text]);
+  }, [draft.text]);
 
   useEffect(() => {
     end.current?.scrollIntoView({ block: 'end', behavior: 'smooth' });
   }, [replies.length]);
 
   async function send() {
-    const body = text.trim();
+    const body = draft.text.trim();
     if (!post || !body || busy) return;
+    const target = replyTarget ?? post;
     setBusy(true);
     try {
-      onAdded(await addPost({ team_id: post.team_id, date: todayISO(), kind: 'reply', body, parent_id: post.id }));
+      onAdded(await addPost({
+        team_id: post.team_id,
+        date: todayISO(),
+        kind: 'reply',
+        body,
+        parent_id: post.id,
+        reply_to_id: target.id,
+        people: [target.user_id],
+      }));
       clearDraft(storageKey);
-      setText('');
+      setDraftState({ text: '', replyToId: null });
     } catch {
       toast('Not sent. Check your connection.', true);
     } finally {
@@ -663,14 +716,20 @@ function ThreadSheet({
   }
 
   const author = shown ? byId.get(shown.user_id) : undefined;
+  const replyReady = !!draft.text.trim();
   return (
     <Sheet
       open={!!post}
       onOpenChange={(o) => !o && onClose()}
-      title="Replies"
+      title={replies.length ? `${replies.length} ${replies.length === 1 ? 'reply' : 'replies'}` : 'Replies'}
+      left={(
+        <Button variant="plain" size="bare" onClick={onClose}>
+          Close
+        </Button>
+      )}
       right={
-        <Button variant="plain" size="bare" className="font-semibold" onClick={onClose}>
-          Done
+        <Button type="submit" form={formId} variant="plain" size="bare" className="font-semibold" disabled={!replyReady || busy}>
+          Send
         </Button>
       }
     >
@@ -679,24 +738,34 @@ function ThreadSheet({
           <div className="flex gap-3 border-b border-line pb-3">
             <Avatar person={author ?? { name: '?', colour: me.colour }} size={34} />
             <div className="min-w-0 flex-1">
-              <p className="title-case text-body font-semibold">{shown.user_id === me.id ? 'You' : author?.name ?? 'Someone who left'}</p>
+              <p className="flex items-baseline gap-2">
+                <span className="title-case text-body font-semibold">@{author ? mentionHandle(author) : 'someone'}</span>
+                <time className="tabular text-cap text-ink-2">{relativeCommentTime(shown.created_at, now)}</time>
+              </p>
               <KindLine post={shown} byId={byId} me={me} />
               <p className="mt-1 whitespace-pre-wrap break-words text-body">{shown.body}</p>
+              <button type="button" onClick={() => startReply(shown)} className="mt-1 h-8 text-sub font-semibold text-ink-2 hover:text-tint">Reply</button>
             </div>
           </div>
           <ul className="space-y-3 py-3">
             {replies.length === 0 && <li className="text-sub text-ink-2">No replies yet.</li>}
             {replies.map((r) => {
               const who = byId.get(r.user_id);
+              const target = commentsById.get(r.reply_to_id ?? post?.id ?? '');
+              const targetAuthor = target ? byId.get(target.user_id) : undefined;
               return (
-                <li key={r.id} className="flex gap-2.5">
+                <li key={r.id} className={cn('flex gap-2.5', r.reply_to_id && r.reply_to_id !== post?.id && 'ml-6')}>
                   <Avatar person={who ?? { name: '?', colour: me.colour }} size={28} />
-                  <div className="min-w-0 flex-1 rounded-[16px] bg-fill px-3 py-2">
-                    <p className="flex items-baseline gap-2">
-                      <span className="title-case truncate text-sub font-semibold">{r.user_id === me.id ? 'You' : who?.name ?? 'Someone who left'}</span>
-                      <span className="tabular text-cap text-ink-2">{clock(r.created_at)}</span>
-                    </p>
-                    <p className="whitespace-pre-wrap break-words text-body">{r.body}</p>
+                  <div className="min-w-0 flex-1">
+                    <div className="rounded-[16px] bg-fill px-3 py-2">
+                      <p className="flex items-baseline gap-2">
+                        <span className="title-case truncate text-sub font-semibold">@{who ? mentionHandle(who) : 'someone'}</span>
+                        <time className="tabular shrink-0 text-cap text-ink-2">{relativeCommentTime(r.created_at, now)}</time>
+                      </p>
+                      {targetAuthor && <p className="mt-0.5 text-cap text-ink-2">Replying to @{mentionHandle(targetAuthor)}</p>}
+                      <p className="whitespace-pre-wrap break-words text-body">{r.body}</p>
+                    </div>
+                    <button type="button" onClick={() => startReply(r)} className="ml-2 mt-0.5 h-8 text-sub font-semibold text-ink-2 hover:text-tint">Reply</button>
                   </div>
                   {r.user_id === me.id && (
                     <button type="button" aria-label="Delete reply" onClick={() => remove(r.id)} className="grid size-10 shrink-0 place-items-center rounded-full text-ink-2 hover:bg-fill">
@@ -709,30 +778,32 @@ function ThreadSheet({
           </ul>
           <div ref={end} />
           <form
+            id={formId}
             className="sticky bottom-0 z-10 -mx-4 flex items-end gap-2 border-t border-line/70 bg-glass px-4 pt-2 pb-3 backdrop-blur-xl"
             onSubmit={(e) => {
               e.preventDefault();
               send();
             }}
           >
+            {targetPerson && <span className="sr-only">Replying to @{mentionHandle(targetPerson)}</span>}
             <Textarea
               ref={composer}
-              value={text}
+              value={draft.text}
               rows={1}
               maxLength={500}
-              onChange={(e) => changeText(e.target.value)}
+              onChange={(e) => changeDraft({ ...draft, text: e.target.value })}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                   e.preventDefault();
-                  send();
+                  e.currentTarget.form?.requestSubmit();
                 }
               }}
-              placeholder="Reply"
+              placeholder={targetPerson ? `Reply to @${mentionHandle(targetPerson)}` : 'Add a comment'}
               aria-label="Reply"
               enterKeyHint="send"
               className="min-h-11 max-h-28 resize-none overflow-y-auto rounded-[22px] py-2.5 leading-5"
             />
-            <Button type="submit" variant="tint" size="icon" aria-label="Send" disabled={!text.trim() || busy}>
+            <Button type="submit" variant="tint" size="icon" aria-label="Send" disabled={!replyReady || busy}>
               <Send />
             </Button>
           </form>

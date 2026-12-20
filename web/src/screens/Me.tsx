@@ -87,6 +87,7 @@ export function Me({ me, team, onProfile, openDay }: { me: Profile; team: Team; 
               onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
               className="title-case w-full rounded-lg bg-transparent text-center font-display text-title font-bold outline-none focus:bg-fill"
             />
+            <p className="text-cap text-ink-3">@{me.username}</p>
             <input
               value={focus}
               maxLength={40}

@@ -4,6 +4,7 @@ export type TaskEffortSize = 'small' | 'medium' | 'large';
 export interface Profile {
   id: string;
   name: string;
+  username: string;
   colour: string;
   theme: string;
   share_progress: boolean | null;
@@ -26,8 +27,8 @@ export interface AppNotification {
   kind: NotificationKind;
   created_at: string;
   read_at: string | null;
-  actor: Pick<Profile, 'id' | 'name' | 'colour' | 'photo_url' | 'avatar'> | null;
-  post: Pick<Post, 'id' | 'body' | 'kind' | 'parent_id'> | null;
+  actor: Pick<Profile, 'id' | 'name' | 'username' | 'colour' | 'photo_url' | 'avatar'> | null;
+  post: Pick<Post, 'id' | 'body' | 'kind' | 'parent_id' | 'reply_to_id'> | null;
 }
 
 export interface Team {
@@ -119,6 +120,7 @@ export interface Post {
   kind: PostKind;
   body: string;
   parent_id: string | null;
+  reply_to_id?: string | null;
   people: string[];
   topics: string[];
   created_at: string;

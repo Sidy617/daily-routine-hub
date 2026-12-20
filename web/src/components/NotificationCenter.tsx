@@ -21,8 +21,8 @@ function relativeTime(value: string) {
 }
 
 function titleFor(n: AppNotification) {
-  const name = n.actor?.name || 'Someone';
-  return n.kind === 'tag' ? `${name} tagged you` : `${name} replied to your line`;
+  const name = n.actor?.username ? `@${n.actor.username}` : n.actor?.name || 'Someone';
+  return n.kind === 'tag' ? `${name} tagged you` : `${name} replied to your comment`;
 }
 
 export function NotificationCenter() {
