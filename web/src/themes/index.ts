@@ -43,7 +43,7 @@ export const THEMES: Theme[] = [
   },
 ];
 
-export const DEFAULT_THEME = 'meulic';
+const DEFAULT_THEME = 'meulic';
 
 export function isFestiveSeason(date = new Date()) {
   return (date.getMonth() === 11 && date.getDate() >= 1) || (date.getMonth() === 0 && date.getDate() <= 7);

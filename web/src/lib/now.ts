@@ -5,7 +5,7 @@ export const minutesOf = (t: string) => {
   return h * 60 + (m || 0);
 };
 
-export function nowMinutes(date = new Date()) {
+function nowMinutes(date = new Date()) {
   return date.getHours() * 60 + date.getMinutes();
 }
 

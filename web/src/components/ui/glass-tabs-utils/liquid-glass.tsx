@@ -51,82 +51,10 @@ type LiquidGlassProps = React.ComponentProps<"div"> &
     asChild?: boolean
   }
 
-const GlassContext = React.createContext<GlassSettings>({})
-
-/**
- * Sets default optics for every glass surface inside it. Props set directly
- * on a component still win.
- *
- * ```tsx
- * <LiquidGlassProvider ior={1.8} surface="lip" specular={0.5}>
- *   <App />
- * </LiquidGlassProvider>
- * ```
- */
-function LiquidGlassProvider({
-  children,
-  ior,
-  surface,
-  thickness,
-  refraction,
-  bezel,
-  blur,
-  saturation,
-  dispersion,
-  specular,
-  lightAngle,
-  tint,
-  variant,
-  shadow,
-}: GlassSettings & { children?: React.ReactNode }) {
-  const parent = React.useContext(GlassContext)
-  const value = React.useMemo(
-    () =>
-      stripUndefined({
-        ...parent,
-        ior,
-        surface,
-        thickness,
-        refraction,
-        bezel,
-        blur,
-        saturation,
-        dispersion,
-        specular,
-        lightAngle,
-        tint,
-        variant,
-        shadow,
-      }),
-    [
-      parent,
-      ior,
-      surface,
-      thickness,
-      refraction,
-      bezel,
-      blur,
-      saturation,
-      dispersion,
-      specular,
-      lightAngle,
-      tint,
-      variant,
-      shadow,
-    ]
-  )
-  return <GlassContext.Provider value={value}>{children}</GlassContext.Provider>
-}
-
 function stripUndefined<T extends object>(o: T): Partial<T> {
   return Object.fromEntries(
     Object.entries(o).filter(([, v]) => v !== undefined)
   ) as Partial<T>
-}
-
-/** The glass settings from the nearest `LiquidGlassProvider`. */
-function useGlassSettings() {
-  return React.useContext(GlassContext)
 }
 
 type MapEntry = { url: string; scale: number; specular: string; key: number }
@@ -278,7 +206,6 @@ function LiquidGlass({
   asChild = false,
   ...rest
 }: LiquidGlassProps) {
-  const settings = useGlassSettings()
   const {
     ior = DEFAULT_IOR,
     surface = "squircle",
@@ -294,7 +221,7 @@ function LiquidGlass({
     variant = "clear",
     shadow = true,
     ...props
-  } = { ...settings, ...stripUndefined(rest) }
+  } = stripUndefined(rest)
   const Comp = asChild ? Slot.Root : "div"
   const innerRef = React.useRef<HTMLDivElement>(null)
   React.useImperativeHandle(ref, () => innerRef.current as HTMLDivElement)
@@ -439,8 +366,4 @@ function LiquidGlass({
 
 export {
   LiquidGlass,
-  LiquidGlassProvider,
-  useGlassSettings,
-  type GlassSettings,
-  type LiquidGlassProps,
 }

@@ -77,19 +77,4 @@ function GlassTabsTrigger({
   );
 }
 
-function GlassTabsContent({
-  className,
-  ...props
-}: React.ComponentProps<typeof TabsPrimitive.Content>) {
-  return (
-    <TabsPrimitive.Content
-      data-slot="glass-tabs-content"
-      className={cn("flex-1 outline-none", className)}
-      {...props}
-    />
-  );
-}
-
-export { GlassTabs, GlassTabsList, GlassTabsTrigger, GlassTabsContent };
-
-export default GlassTabs;
+export { GlassTabs, GlassTabsList, GlassTabsTrigger };

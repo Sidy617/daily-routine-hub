@@ -3,7 +3,7 @@
 // pre-filled them are skipped: they are samples, not records.
 import type { Status } from './types';
 
-export interface OldTask {
+interface OldTask {
   text: string;
   status: string;
   notes?: string;
@@ -25,7 +25,7 @@ export interface ImportedDay {
   blocks: { name: string; starts: string; ends: string; position: number; tasks: { text: string; status: Status; note: string }[] }[];
 }
 
-export const OLD_BLOCKS: Record<string, { name: string; starts: string; ends: string }> = {
+const OLD_BLOCKS: Record<string, { name: string; starts: string; ends: string }> = {
   b1: { name: 'Morning reflection', starts: '06:00', ends: '06:15' },
   b2: { name: 'University studies', starts: '07:00', ends: '16:00' },
   b3: { name: 'Engineering and AI', starts: '16:00', ends: '20:00' },
@@ -55,7 +55,7 @@ const SAMPLE: Record<string, [string, string][]> = {
 };
 const SAMPLE_NOTE_B1 = 'Reflected on daily goals.';
 
-export function mapStatus(s: string): Status {
+function mapStatus(s: string): Status {
   if (s === 'completed') return 'done';
   if (s === 'partial') return 'half';
   return 'todo';

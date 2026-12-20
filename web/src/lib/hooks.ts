@@ -8,7 +8,7 @@ export type Route =
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 
-export function parseHash(hash: string): Route {
+function parseHash(hash: string): Route {
   const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean);
   const date = (s?: string) => (s && ISO.test(s) ? s : undefined);
   if (parts[0] === 'day') return { name: 'today', date: date(parts[1]) };

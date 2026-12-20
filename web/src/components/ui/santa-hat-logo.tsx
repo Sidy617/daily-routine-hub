@@ -3,7 +3,7 @@
 
 import * as React from "react";
 
-export type SantaHatLogoApi = {
+type SantaHatLogoApi = {
   replay: () => void;
   tip: () => void;
   toss: () => void;
@@ -814,5 +814,3 @@ export function SantaHatLogo({
     </div>
   );
 }
-
-export default SantaHatLogo;
