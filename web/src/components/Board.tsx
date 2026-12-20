@@ -676,12 +676,23 @@ function ThreadSheet({
       : a.created_at.localeCompare(b.created_at));
   }
 
+  function withoutReplyMention(text: string, targetId: string | null): string {
+    const target = targetId ? commentsById.get(targetId) : null;
+    const person = target ? byId.get(target.user_id) : undefined;
+    if (!person) return text;
+    const prefix = `@${mentionHandle(person)}`;
+    if (text === prefix) return '';
+    return text.startsWith(`${prefix} `) ? text.slice(prefix.length).trimStart() : text;
+  }
+
   useEffect(() => {
     if (!post) return;
     const saved = readDraft<{ text?: string; replyToId?: string | null } | string | null>(storageKey, null);
+    const replyToId = typeof saved === 'object' && typeof saved?.replyToId === 'string' ? saved.replyToId : null;
+    const savedText = typeof saved === 'string' ? saved : typeof saved?.text === 'string' ? saved.text : '';
     setDraftState(typeof saved === 'string'
       ? { text: saved, replyToId: null }
-      : { text: typeof saved?.text === 'string' ? saved.text : '', replyToId: typeof saved?.replyToId === 'string' ? saved.replyToId : null });
+      : { text: withoutReplyMention(savedText, replyToId), replyToId });
   }, [post?.id, storageKey]);
 
   useEffect(() => {
@@ -697,10 +708,7 @@ function ThreadSheet({
   }
 
   function startReply(target: Post) {
-    const person = byId.get(target.user_id);
-    const handle = person ? mentionHandle(person) : 'member';
-    const rest = draft.text.replace(/^@\S+\s*/, '').trimStart();
-    changeDraft({ text: `@${handle} ${rest}`, replyToId: target.id });
+    changeDraft({ text: withoutReplyMention(draft.text, draft.replyToId), replyToId: target.id });
     window.requestAnimationFrame(() => composer.current?.focus());
   }
 
