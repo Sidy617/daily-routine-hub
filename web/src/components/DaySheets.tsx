@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { addTask, deleteTask, saveReview, updateTask } from '@/lib/api';
 import { clearDraft, draftKey, readDraft, writeDraft } from '@/lib/drafts';
 import { useAutosave } from '@/lib/hooks';
@@ -38,6 +38,7 @@ export function AddSheet({
   });
   const [busy, setBusy] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  const formId = useId();
 
   function setDraft(next: typeof draft) {
     setDraftState(next);
@@ -72,19 +73,35 @@ export function AddSheet({
       onOpenChange={onOpenChange}
       title="New task"
       right={
-        <Button variant="plain" size="bare" className="font-semibold" onClick={() => onOpenChange(false)}>
-          Done
+        <Button type="submit" form={formId} variant="plain" size="bare" className="font-semibold" disabled={!draft.text.trim() || busy}>
+          Add task
         </Button>
       }
     >
       <form
+        id={formId}
         className="space-y-4"
         onSubmit={(e) => {
           e.preventDefault();
           add();
         }}
       >
-        <Input ref={input} autoFocus value={draft.text} maxLength={200} onChange={(e) => setDraft({ ...draft, text: e.target.value })} placeholder="What needs doing?" aria-label="Task" enterKeyHint="done" />
+        <Input
+          ref={input}
+          autoFocus
+          value={draft.text}
+          maxLength={200}
+          onChange={(e) => setDraft({ ...draft, text: e.target.value })}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              e.currentTarget.form?.requestSubmit();
+            }
+          }}
+          placeholder="What needs doing?"
+          aria-label="Task"
+          enterKeyHint="done"
+        />
         {draft.text && <p className="-mt-2 px-1 text-cap text-ink-2" role="status">Draft saved on this device</p>}
         <div>
           <Label>Block</Label>

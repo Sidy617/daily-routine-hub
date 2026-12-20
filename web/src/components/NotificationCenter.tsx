@@ -120,6 +120,11 @@ export function NotificationCenter() {
                       <span className="tabular shrink-0 text-cap text-ink-2">{relativeTime(n.created_at)}</span>
                     </span>
                     <span className="mt-0.5 block truncate text-sub text-ink-2">{n.post?.body ?? 'This line is no longer available.'}</span>
+                    {n.kind === 'reply' && (
+                      <span className="mt-0.5 block truncate text-cap text-ink-2">
+                        Replying to: {n.parent?.body ?? 'Original message unavailable.'}
+                      </span>
+                    )}
                   </span>
                   {!n.read_at && <span className="mt-2 size-2 shrink-0 rounded-full bg-tint" aria-label="Unread" />}
                 </button>
