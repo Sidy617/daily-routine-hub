@@ -111,6 +111,13 @@
     outline: 2px solid var(--tint);
     outline-offset: 2px;
   }
+  .time-picker {
+    color-scheme: inherit;
+    accent-color: var(--tint);
+  }
+  .time-picker::-webkit-calendar-picker-indicator {
+    opacity: 0;
+  }
   ::selection {
     background: color-mix(in srgb, var(--tint) 28%, transparent);
   }

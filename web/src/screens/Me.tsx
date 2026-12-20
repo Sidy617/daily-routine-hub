@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ALargeSmall, Archive, BellRing, Camera, Check as CheckIcon, ChevronLeft, History, ImageUp, LogOut, Palette, Plus, Radio, Send, Sparkles, Trash2, Users } from 'lucide-react';
+import { ALargeSmall, Archive, BellRing, Camera, Check as CheckIcon, ChevronLeft, Clock, History, ImageUp, LogOut, Palette, Plus, Radio, Send, Sparkles, Trash2, Users } from 'lucide-react';
 import { VAPID_PUBLIC_KEY } from '@/lib/config';
 import { clearMyPhoto, db, getBlocks, importDays, removeTaskReminderSubscription, saveRoutine, saveTaskReminderSubscription, sendTaskReminderTest, setMyPhoto, setTeamSharing, syncTaskReminderTimezone, updateProfile } from '@/lib/api';
 import { CHARACTERS, CHARACTER_NAMES, TONES, TONE_SWATCHES, avatarKey, avatarUrl, splitKey, squarePhoto } from '@/lib/avatars';
@@ -783,13 +783,16 @@ function DaySheet({ open, onOpenChange, me, blocks, onSaved }: { open: boolean; 
 
 function TimePicker({ id, value, onChange }: { id: string; value: string; onChange: (v: string) => void }) {
   return (
-    <Input
-      id={id}
-      type="time"
-      step={60}
-      value={value.slice(0, 5)}
-      onChange={(event) => onChange(event.target.value)}
-      className="tabular"
-    />
+    <div className="relative">
+      <Input
+        id={id}
+        type="time"
+        step={60}
+        value={value.slice(0, 5)}
+        onChange={(event) => onChange(event.target.value)}
+        className="time-picker tabular pr-11"
+      />
+      <Clock aria-hidden="true" className="pointer-events-none absolute top-1/2 right-3.5 size-4 -translate-y-1/2 text-tint" />
+    </div>
   );
 }
