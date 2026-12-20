@@ -736,7 +736,7 @@ function ThreadSheet({
     const person = byId.get(reply.user_id);
     const children = orderedReplies(reply.id);
     return (
-      <li key={reply.id} className="relative min-w-0 before:absolute before:-left-4 before:top-[17px] before:w-4 before:border-t before:border-line">
+      <li key={reply.id} className="relative min-w-0 before:absolute before:-left-4 before:top-[17px] before:w-4 before:border-t-2 before:border-ink-2/60">
         <article className="flex min-w-0 gap-3">
           <Avatar person={person ?? { name: '?', colour: me.colour }} size={34} />
           <div className="min-w-0 flex-1">
@@ -756,7 +756,7 @@ function ThreadSheet({
               )}
             </div>
             {children.length > 0 && (
-              <ul className="relative ml-4 mt-2 space-y-4 border-l border-line pl-4">
+              <ul className="relative ml-4 mt-2 space-y-4 border-l-2 border-ink-2/60 pl-4">
                 {children.map(renderReply)}
               </ul>
             )}
@@ -840,7 +840,7 @@ function ThreadSheet({
                   </div>
                 </article>
                 {orderedReplies(shown.id).length > 0 && (
-                  <ul className="relative ml-[19px] mt-1 space-y-4 border-l border-line pl-4">
+                  <ul className="relative ml-[19px] mt-1 space-y-4 border-l-2 border-ink-2/60 pl-4">
                     {orderedReplies(shown.id).map(renderReply)}
                   </ul>
                 )}
