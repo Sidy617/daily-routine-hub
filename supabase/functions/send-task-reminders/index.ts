@@ -1,6 +1,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import webpush from 'npm:web-push@3.6.7';
 import { createTaskReminder, type ReminderTask } from '../_shared/task-reminder-copy.ts';
+import { vapidKeyPairMatches } from '../_shared/vapid.ts';
 
 type ReminderSubscription = {
   id: string;
@@ -36,6 +37,10 @@ Deno.serve(async (request) => {
   const subject = Deno.env.get('VAPID_SUBJECT') ?? 'mailto:admin@example.com';
   if (!supabaseUrl || !serviceKey || !publicKey || !privateKey) return json({ error: 'Push service is not configured' }, 500);
   if (request.headers.get('authorization') !== `Bearer ${serviceKey}`) return json({ error: 'Unauthorized' }, 401);
+  if (!(await vapidKeyPairMatches(publicKey, privateKey))) {
+    console.error('Task reminder VAPID public and private keys do not match');
+    return json({ error: 'Push service VAPID keys are invalid' }, 500);
+  }
 
   webpush.setVapidDetails(subject, publicKey, privateKey);
   const db = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });

@@ -237,24 +237,33 @@ function TaskRemindersRow({ userId }: { userId: string }) {
   useEffect(() => {
     if (!supported) return;
     let live = true;
-    navigator.serviceWorker.getRegistration().then(async (registration) => {
-      if (!registration || !live) return;
-      const subscription = await registration.pushManager.getSubscription();
-      if (live && subscription) {
-        try {
-          const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-          setEnabled(await syncTaskReminderTimezone(subscription.endpoint, timezone));
-        } catch {
-          setEnabled(false);
-        }
+    const setRefreshing = (refreshing: boolean) => {
+      if (live) setRefreshingSubscription(refreshing);
+    };
+    void (async () => {
+      try {
+        const registration = await navigator.serviceWorker.getRegistration();
+        if (!registration || !live) return;
+        const existing = await registration.pushManager.getSubscription();
+        if (!existing || !live) return;
         setPermission(Notification.permission);
+        const subscription = usesCurrentVapidKey(existing)
+          ? existing
+          : await refreshTaskReminderSubscription(registration, userId, existing, setRefreshing);
+        if (!live) return;
+        const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+        setEnabled(await syncTaskReminderTimezone(subscription.endpoint, timezone));
+      } catch (error) {
+        if (!live) return;
+        setEnabled(false);
+        toast(taskReminderError(error), true);
       }
-    }).catch(() => undefined);
+    })();
     return () => { live = false; };
-  }, [supported]);
+  }, [supported, userId]);
 
   async function setReminders(next: boolean) {
-    if (busy) return;
+    if (busy || refreshingSubscription) return;
     setBusyAction(next ? 'enable' : 'disable');
     try {
       if (!supported) throw new Error('Push reminders are not available in this browser. On iPhone, add the app to your Home Screen first.');
@@ -279,7 +288,7 @@ function TaskRemindersRow({ userId }: { userId: string }) {
       const existing = await registration.pushManager.getSubscription();
       const subscription = existing && usesCurrentVapidKey(existing)
         ? existing
-        : await refreshTaskReminderSubscription(registration, userId, setRefreshingSubscription);
+        : await refreshTaskReminderSubscription(registration, userId, existing, setRefreshingSubscription);
       await saveTaskReminderSubscription(userId, subscription.toJSON(), Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
       setEnabled(true);
       toast('Task reminders enabled on this device');
@@ -291,7 +300,7 @@ function TaskRemindersRow({ userId }: { userId: string }) {
   }
 
   async function sendTestNotification() {
-    if (sendingTest) return;
+    if (sendingTest || refreshingSubscription) return;
     setSendingTest(true);
     try {
       const registration = await navigator.serviceWorker.getRegistration();
@@ -302,14 +311,14 @@ function TaskRemindersRow({ userId }: { userId: string }) {
       }
       let current = subscription;
       if (!usesCurrentVapidKey(current)) {
-        current = await refreshTaskReminderSubscription(registration, userId, setRefreshingSubscription);
+        current = await refreshTaskReminderSubscription(registration, userId, current, setRefreshingSubscription);
         setEnabled(true);
       }
       try {
         await sendTaskReminderTest(current.endpoint);
       } catch (error) {
         if (!(error instanceof Error) || !/push service rejected this device subscription/i.test(error.message)) throw error;
-        current = await refreshTaskReminderSubscription(registration, userId, setRefreshingSubscription);
+        current = await refreshTaskReminderSubscription(registration, userId, current, setRefreshingSubscription);
         setEnabled(true);
         await sendTaskReminderTest(current.endpoint);
         toast('Device refreshed and test notification sent');
@@ -349,14 +358,14 @@ function TaskRemindersRow({ userId }: { userId: string }) {
         <span className="text-sub text-ink-2">
           <span className="block">{refreshingSubscription ? 'Refreshing this device’s push subscription.' : 'Notifications are sent at block start with its unfinished tasks. Blocks with everything complete are skipped. This device’s time zone is used.'}</span>
           {enabled && (
-            <Button type="button" size="md" variant="quiet" className="mt-2" disabled={sendingTest || busy} onClick={sendTestNotification}>
+            <Button type="button" size="md" variant="quiet" className="mt-2" disabled={sendingTest || busy || refreshingSubscription} onClick={sendTestNotification}>
               <Send aria-hidden="true" />
               {sendingTest ? 'Sending…' : 'Send test notification'}
             </Button>
           )}
         </span>
       )}
-      control={<Switch aria-label="Task reminders" checked={enabled} disabled={busy || sendingTest || !supported} onCheckedChange={setReminders} />}
+      control={<Switch aria-label="Task reminders" checked={enabled} disabled={busy || sendingTest || refreshingSubscription || !supported} onCheckedChange={setReminders} />}
     />
   );
 }
@@ -380,21 +389,21 @@ function usesCurrentVapidKey(subscription: PushSubscription): boolean {
 async function refreshTaskReminderSubscription(
   registration: ServiceWorkerRegistration,
   userId: string,
+  previous: PushSubscription | null,
   setRefreshing: (refreshing: boolean) => void,
 ): Promise<PushSubscription> {
   setRefreshing(true);
   try {
-    const previous = await registration.pushManager.getSubscription();
     if (previous) {
-      const endpoint = previous.endpoint;
       await previous.unsubscribe();
-      await removeTaskReminderSubscription(endpoint);
     }
     const subscription = await registration.pushManager.subscribe({
       userVisibleOnly: true,
       applicationServerKey: decodeBase64Url(VAPID_PUBLIC_KEY),
     });
-    await saveTaskReminderSubscription(userId, subscription.toJSON(), Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
+    const writes = [saveTaskReminderSubscription(userId, subscription.toJSON(), Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC')];
+    if (previous && previous.endpoint !== subscription.endpoint) writes.push(removeTaskReminderSubscription(previous.endpoint));
+    await Promise.all(writes);
     return subscription;
   } finally {
     setRefreshing(false);
