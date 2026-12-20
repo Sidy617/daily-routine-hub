@@ -18,6 +18,34 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
   headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
 });
 
+async function isAuthorizedCronRequest(request: Request, secret: string): Promise<boolean> {
+  const timestamp = request.headers.get('x-task-reminder-timestamp');
+  const signature = request.headers.get('x-task-reminder-signature');
+  if (!timestamp || !signature || !/^\d+$/.test(timestamp) || !/^[0-9a-f]{64}$/.test(signature)) return false;
+  const issuedAt = Number(timestamp);
+  const now = Math.floor(Date.now() / 1000);
+  if (!Number.isSafeInteger(issuedAt) || issuedAt > now + 60 || now - issuedAt > 300) return false;
+
+  const key = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign'],
+  );
+  const digest = new Uint8Array(await crypto.subtle.sign(
+    'HMAC',
+    key,
+    new TextEncoder().encode(`${timestamp}.send-task-reminders`),
+  ));
+  const expected = [...digest].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+  const actualBytes = new TextEncoder().encode(signature);
+  const expectedBytes = new TextEncoder().encode(expected);
+  let difference = 0;
+  for (let index = 0; index < actualBytes.length; index++) difference |= actualBytes[index] ^ expectedBytes[index];
+  return difference === 0;
+}
+
 function localParts(timezone: string, date: Date) {
   const parts = new Intl.DateTimeFormat('en-CA', {
     timeZone: timezone,
@@ -34,9 +62,10 @@ Deno.serve(async (request) => {
   const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
   const publicKey = Deno.env.get('VAPID_PUBLIC_KEY');
   const privateKey = Deno.env.get('VAPID_PRIVATE_KEY');
+  const cronSecret = Deno.env.get('TASK_REMINDER_CRON_SECRET');
   const subject = Deno.env.get('VAPID_SUBJECT') ?? 'mailto:admin@example.com';
-  if (!supabaseUrl || !serviceKey || !publicKey || !privateKey) return json({ error: 'Push service is not configured' }, 500);
-  if (request.headers.get('authorization') !== `Bearer ${serviceKey}`) return json({ error: 'Unauthorized' }, 401);
+  if (!supabaseUrl || !serviceKey || !publicKey || !privateKey || !cronSecret) return json({ error: 'Push service is not configured' }, 500);
+  if (!(await isAuthorizedCronRequest(request, cronSecret))) return json({ error: 'Unauthorized' }, 401);
   if (!(await vapidKeyPairMatches(publicKey, privateKey))) {
     console.error('Task reminder VAPID public and private keys do not match');
     return json({ error: 'Push service VAPID keys are invalid' }, 500);
