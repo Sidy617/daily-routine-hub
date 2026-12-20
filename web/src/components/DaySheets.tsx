@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { addTask, deleteTask, saveReview, updateTask } from '@/lib/api';
+import { clearDraft, draftKey, readDraft, writeDraft } from '@/lib/drafts';
 import { useAutosave } from '@/lib/hooks';
 import { blockNow } from '@/lib/now';
 import type { FullDay, Status, Task, TaskEffortSize } from '@/lib/types';
@@ -29,27 +30,34 @@ export function AddSheet({
     const { current, next } = blockNow(full.blocks);
     return full.blocks[current]?.id ?? full.blocks[next]?.id ?? full.blocks[0]?.id ?? '';
   })();
-  const [target, setTarget] = useState(blockId ?? fallback);
-  const [text, setText] = useState('');
+  const storageKey = draftKey('task-add', full.day.user_id, full.day.date);
+  const [draft, setDraftState] = useState(() => {
+    const saved = readDraft<{ text?: string; target?: string } | null>(storageKey, null);
+    const target = saved?.target && full.blocks.some((block) => block.id === saved.target) ? saved.target : blockId ?? fallback;
+    return { text: typeof saved?.text === 'string' ? saved.text.slice(0, 200) : '', target };
+  });
   const [busy, setBusy] = useState(false);
   const input = useRef<HTMLInputElement>(null);
 
+  function setDraft(next: typeof draft) {
+    setDraftState(next);
+    writeDraft(storageKey, next);
+  }
+
   useEffect(() => {
-    if (open) {
-      setTarget(blockId ?? fallback);
-      setText('');
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, blockId]);
+    if (!open || !blockId || draft.text || draft.target === blockId) return;
+    setDraft({ ...draft, target: blockId });
+  }, [open, blockId, draft]);
 
   async function add() {
-    const clean = text.trim().slice(0, 200);
-    if (!clean || !target || busy) return;
+    const clean = draft.text.trim().slice(0, 200);
+    if (!clean || !draft.target || busy) return;
     setBusy(true);
     try {
-      const position = full.tasks.filter((t) => t.day_block_id === target).length + 1;
-      onAdded(await addTask(full.day.id, target, clean, position));
-      setText('');
+      const position = full.tasks.filter((t) => t.day_block_id === draft.target).length + 1;
+      onAdded(await addTask(full.day.id, draft.target, clean, position));
+      clearDraft(storageKey);
+      setDraftState({ ...draft, text: '' });
       input.current?.focus();
     } catch {
       toast('Not added. Check your connection.', true);
@@ -76,7 +84,8 @@ export function AddSheet({
           add();
         }}
       >
-        <Input ref={input} autoFocus value={text} maxLength={200} onChange={(e) => setText(e.target.value)} placeholder="What needs doing?" aria-label="Task" enterKeyHint="done" />
+        <Input ref={input} autoFocus value={draft.text} maxLength={200} onChange={(e) => setDraft({ ...draft, text: e.target.value })} placeholder="What needs doing?" aria-label="Task" enterKeyHint="done" />
+        {draft.text && <p className="-mt-2 px-1 text-cap text-ink-2" role="status">Draft saved on this device</p>}
         <div>
           <Label>Block</Label>
           <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
@@ -84,10 +93,10 @@ export function AddSheet({
               <button
                 key={b.id}
                 type="button"
-                onClick={() => setTarget(b.id)}
+                onClick={() => setDraft({ ...draft, target: b.id })}
                 className={cn(
                   'title-case h-9 shrink-0 rounded-full px-4 text-sub font-semibold transition-colors',
-                  target === b.id ? 'bg-tint-fill text-tint-ink' : 'bg-fill text-ink-2 hover:text-ink',
+                  draft.target === b.id ? 'bg-tint-fill text-tint-ink' : 'bg-fill text-ink-2 hover:text-ink',
                 )}
               >
                 {b.name}
@@ -95,7 +104,7 @@ export function AddSheet({
             ))}
           </div>
         </div>
-        <Button variant="tint" size="lg" type="submit" disabled={!text.trim() || busy}>
+        <Button variant="tint" size="lg" type="submit" disabled={!draft.text.trim() || busy}>
           Add task
         </Button>
       </form>
@@ -105,34 +114,47 @@ export function AddSheet({
 
 /** Edit one task: words, status, note; delete asks once more. */
 export function TaskSheet({ task, onClose, onSaved, onDeleted }: { task: Task | null; onClose: () => void; onSaved: (t: Task) => void; onDeleted: (id: string) => void }) {
-  const [text, setText] = useState('');
-  const [status, setStatus] = useState<Status>('todo');
-  const [note, setNote] = useState('');
-  const [effortSize, setEffortSize] = useState<TaskEffortSize | null>(null);
+  type EditDraft = { text: string; status: Status; note: string; effortSize: TaskEffortSize | null };
+  const storageKey = task ? draftKey('task-edit', task.day_id, task.id) : '';
+  const [form, setFormState] = useState<EditDraft>({ text: '', status: 'todo', note: '', effortSize: null });
   const [sure, setSure] = useState(false);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (task) {
-      setText(task.text);
-      setStatus(task.status);
-      setNote(task.note);
-      setEffortSize(task.effort_size ?? null);
+      const saved = readDraft<Partial<EditDraft> | null>(storageKey, null);
+      const effortSize = saved?.effortSize === 'small' || saved?.effortSize === 'medium' || saved?.effortSize === 'large' ? saved.effortSize : task.effort_size ?? null;
+      setFormState({
+        text: typeof saved?.text === 'string' ? saved.text.slice(0, 200) : task.text,
+        status: saved?.status === 'todo' || saved?.status === 'half' || saved?.status === 'done' ? saved.status : task.status,
+        note: typeof saved?.note === 'string' ? saved.note.slice(0, 500) : task.note,
+        effortSize,
+      });
       setSure(false);
     }
-  }, [task]);
+  }, [task?.id, storageKey]);
 
-  const changed = !!task && (text.trim() !== task.text || status !== task.status || note.trim() !== task.note || effortSize !== (task.effort_size ?? null));
+  function patchForm(patch: Partial<EditDraft>) {
+    const next = { ...form, ...patch };
+    setFormState(next);
+    if (task) writeDraft(storageKey, next);
+  }
+
+  const changed = !!task && (form.text.trim() !== task.text || form.status !== task.status || form.note.trim() !== task.note || form.effortSize !== (task.effort_size ?? null));
 
   async function save() {
     if (!task) return;
-    if (!changed) return onClose();
-    if (!text.trim()) return;
+    if (!changed) {
+      clearDraft(storageKey);
+      return onClose();
+    }
+    if (!form.text.trim()) return;
     setBusy(true);
     try {
-      const patch = { text: text.trim(), status, note: note.trim(), effort_size: effortSize };
-      await updateTask(task.id, patch);
-      onSaved({ ...task, ...patch });
+      const update = { text: form.text.trim(), status: form.status, note: form.note.trim(), effort_size: form.effortSize };
+      await updateTask(task.id, update);
+      clearDraft(storageKey);
+      onSaved({ ...task, ...update });
       onClose();
     } catch {
       toast('Not saved. Check your connection.', true);
@@ -147,6 +169,7 @@ export function TaskSheet({ task, onClose, onSaved, onDeleted }: { task: Task | 
     setBusy(true);
     try {
       await deleteTask(task.id);
+      clearDraft(storageKey);
       onDeleted(task.id);
       onClose();
     } catch {
@@ -167,13 +190,14 @@ export function TaskSheet({ task, onClose, onSaved, onDeleted }: { task: Task | 
         </Button>
       }
       right={
-        <Button variant="plain" size="bare" className="font-semibold" disabled={busy || !text.trim()} onClick={save}>
+        <Button variant="plain" size="bare" className="font-semibold" disabled={busy || !form.text.trim()} onClick={save}>
           Done
         </Button>
       }
     >
       <div className="space-y-4 pb-2">
-        <Input value={text} maxLength={200} onChange={(e) => setText(e.target.value)} aria-label="Task" />
+        <Input value={form.text} maxLength={200} onChange={(e) => patchForm({ text: e.target.value })} aria-label="Task" />
+        {changed && <p className="-mt-3 px-1 text-cap text-ink-2" role="status">Draft saved on this device</p>}
         <div className="flex min-h-10 items-center justify-between gap-3">
           <div>
             <Label>Effort size</Label>
@@ -181,20 +205,20 @@ export function TaskSheet({ task, onClose, onSaved, onDeleted }: { task: Task | 
           </div>
           <Menu>
             <MenuTrigger asChild>
-              <Button type="button" variant="plain" size="md" className="title-case" aria-label={`Effort size: ${effortSize ?? 'not set'}`}>
-                {effortSize ?? 'Set size'}
+              <Button type="button" variant="plain" size="md" className="title-case" aria-label={`Effort size: ${form.effortSize ?? 'not set'}`}>
+                {form.effortSize ?? 'Set size'}
               </Button>
             </MenuTrigger>
             <MenuContent>
               {(['small', 'medium', 'large'] as const).map((size) => (
-                <MenuItem key={size} className="title-case" onSelect={() => setEffortSize(size)}>
+                <MenuItem key={size} className="title-case" onSelect={() => patchForm({ effortSize: size })}>
                   {size}
                 </MenuItem>
               ))}
-              {effortSize && (
+              {form.effortSize && (
                 <>
                   <MenuSeparator />
-                  <MenuItem onSelect={() => setEffortSize(null)}>Clear size</MenuItem>
+                  <MenuItem onSelect={() => patchForm({ effortSize: null })}>Clear size</MenuItem>
                 </>
               )}
             </MenuContent>
@@ -202,15 +226,15 @@ export function TaskSheet({ task, onClose, onSaved, onDeleted }: { task: Task | 
         </div>
         <Segment
           label="Status"
-          value={status}
-          onChange={setStatus}
+          value={form.status}
+          onChange={(status) => patchForm({ status })}
           options={[
             { value: 'todo', label: 'Not started' },
             { value: 'half', label: 'Half done' },
             { value: 'done', label: 'Done' },
           ]}
         />
-        <Textarea value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} placeholder="Note" aria-label="Note" />
+        <Textarea value={form.note} maxLength={500} onChange={(e) => patchForm({ note: e.target.value })} placeholder="Note" aria-label="Note" />
         <Button variant="danger" size="lg" className="bg-fill" disabled={busy} onClick={remove}>
           {sure ? 'Tap again to delete' : 'Delete task'}
         </Button>

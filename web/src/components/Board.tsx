@@ -4,6 +4,7 @@ import { Ellipsis, HandHeart, Lightbulb, MessageCircle, Pencil, Pin, PinOff, Plu
 import { addPost, boardPins, boardPosts, boardReactions, deletePost, editPost, pinPost, react, unpinPost, unreact } from '@/lib/api';
 import { KIND_LABEL, REACTIONS, arrange, cleanTopic, kindForHour, tally, usedTopics } from '@/lib/board';
 import { addDays, clock, dayLabel, todayISO } from '@/lib/dates';
+import { clearDraft, draftKey, readDraft, writeDraft } from '@/lib/drafts';
 import { useLoad } from '@/lib/hooks';
 import { useLiveTables } from '@/lib/live';
 import type { Pin as PinRow, Post, PostKind, Profile, Reaction, ReactionKind, Team } from '@/lib/types';
@@ -18,6 +19,26 @@ import { Sheet } from './ui/sheet';
 import { toast } from './ui/toast';
 
 type Line = Exclude<PostKind, 'reply'>;
+
+interface LineDraft {
+  kind: Line;
+  body: string;
+  tagged: string[];
+  chosen: string[];
+  topicDraft: string;
+}
+
+function readLineDraft(key: string, fallback: LineDraft): LineDraft {
+  const saved = readDraft<Partial<LineDraft> | null>(key, null);
+  const kind = saved?.kind === 'aim' || saved?.kind === 'learned' || saved?.kind === 'cheer' ? saved.kind : fallback.kind;
+  return {
+    kind,
+    body: typeof saved?.body === 'string' ? saved.body.slice(0, 500) : fallback.body,
+    tagged: Array.isArray(saved?.tagged) ? saved.tagged.filter((id): id is string => typeof id === 'string').slice(0, 10) : fallback.tagged,
+    chosen: Array.isArray(saved?.chosen) ? saved.chosen.filter((topic): topic is string => typeof topic === 'string').slice(0, 5) : fallback.chosen,
+    topicDraft: typeof saved?.topicDraft === 'string' ? saved.topicDraft.slice(0, 30) : fallback.topicDraft,
+  };
+}
 
 const KIND_ICON: Record<Line, typeof Target> = { aim: Target, learned: BookOpen, cheer: HandHeart };
 const REACTION_ICON: Record<ReactionKind, typeof ThumbsUp> = { clap: ThumbsUp, on_it: Flame, idea: Lightbulb };
@@ -404,41 +425,51 @@ export function PostSheet({
   kind?: Line;
   onSaved: (p: Post) => void;
 }) {
-  const [kind, setKind] = useState<Line>('aim');
-  const [body, setBody] = useState('');
-  const [tagged, setTagged] = useState<string[]>([]);
-  const [chosen, setChosen] = useState<string[]>([]);
-  const [draft, setDraft] = useState('');
+  const isEditing = !!edit;
+  const storageKey = isEditing
+    ? draftKey('line-edit', me.id, edit.id)
+    : draftKey('line-new', me.id, team.id, todayISO());
+  const initial = useMemo<LineDraft>(() => ({
+    kind: edit && edit.kind !== 'reply' ? edit.kind : startKind ?? kindForHour(new Date().getHours()),
+    body: edit?.body ?? '',
+    tagged: edit?.people ?? [],
+    chosen: edit?.topics ?? [],
+    topicDraft: '',
+  }), [edit, startKind]);
+  const [form, setForm] = useState(() => readLineDraft(storageKey, initial));
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (!open) return;
-    setKind(edit && edit.kind !== 'reply' ? edit.kind : startKind ?? kindForHour(new Date().getHours()));
-    setBody(edit?.body ?? '');
-    setTagged(edit?.people ?? []);
-    setChosen(edit?.topics ?? []);
-    setDraft('');
-  }, [open, edit, startKind]);
+    setForm(readLineDraft(storageKey, initial));
+  }, [open, storageKey, initial]);
+
+  function patchForm(patch: Partial<LineDraft>) {
+    const next = { ...form, ...patch };
+    setForm(next);
+    writeDraft(storageKey, next);
+  }
 
   const others = people.filter((p) => p.id !== me.id);
-  const cheer = kind === 'cheer';
-  const ready = body.trim().length > 0 && (!cheer || tagged.length > 0) && !busy;
-  const hint = { aim: 'What you are going for today', learned: 'One thing you learned', cheer: 'Thanks, or a push for them' }[kind];
+  const cheer = form.kind === 'cheer';
+  const ready = form.body.trim().length > 0 && (!cheer || form.tagged.length > 0) && !busy;
+  const hint = { aim: 'What you are going for today', learned: 'One thing you learned', cheer: 'Thanks, or a push for them' }[form.kind];
 
   function addTopic(raw: string) {
     const t = cleanTopic(raw);
-    if (t && !chosen.includes(t) && chosen.length < 5) setChosen([...chosen, t]);
-    setDraft('');
+    const chosen = t && !form.chosen.includes(t) && form.chosen.length < 5 ? [...form.chosen, t] : form.chosen;
+    patchForm({ chosen, topicDraft: '' });
   }
 
   async function save() {
     if (!ready) return;
     setBusy(true);
-    const final = draft.trim() ? [...new Set([...chosen, cleanTopic(draft)].filter(Boolean))].slice(0, 5) : chosen;
+    const final = form.topicDraft.trim() ? [...new Set([...form.chosen, cleanTopic(form.topicDraft)].filter(Boolean))].slice(0, 5) : form.chosen;
     try {
       const saved = edit
-        ? await editPost(edit.id, { body: body.trim(), people: tagged, topics: final })
-        : await addPost({ team_id: team.id, date: todayISO(), kind, body: body.trim(), people: tagged, topics: final });
+        ? await editPost(edit.id, { body: form.body.trim(), people: form.tagged, topics: final })
+        : await addPost({ team_id: team.id, date: todayISO(), kind: form.kind, body: form.body.trim(), people: form.tagged, topics: final });
+      clearDraft(storageKey);
       onSaved(saved);
       toast(edit ? 'Saved' : 'Posted to the Board');
       onOpenChange(false);
@@ -469,8 +500,8 @@ export function PostSheet({
         {!edit && (
           <Segment
             label="Kind of line"
-            value={kind}
-            onChange={setKind}
+            value={form.kind}
+            onChange={(kind) => patchForm({ kind })}
             options={[
               { value: 'aim', label: 'Aim' },
               { value: 'learned', label: 'Learned' },
@@ -479,8 +510,9 @@ export function PostSheet({
           />
         )}
         <div>
-          <Textarea autoFocus value={body} maxLength={500} rows={4} onChange={(e) => setBody(e.target.value)} placeholder={hint} aria-label="Line" />
-          {body.length > 440 && <p className="tabular mt-1 px-1 text-right text-cap text-ink-2">{500 - body.length} left</p>}
+          <Textarea autoFocus value={form.body} maxLength={500} rows={4} onChange={(e) => patchForm({ body: e.target.value })} placeholder={hint} aria-label="Line" />
+          {form.body.length > 440 && <p className="tabular mt-1 px-1 text-right text-cap text-ink-2">{500 - form.body.length} left</p>}
+          {(form.body || form.tagged.length || form.chosen.length || form.topicDraft) && <p className="mt-1 px-1 text-cap text-ink-2" role="status">Draft saved on this device</p>}
         </div>
 
         {others.length > 0 && (
@@ -488,13 +520,13 @@ export function PostSheet({
             <Label>{cheer ? 'For' : 'Tag people'}</Label>
             <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
               {others.map((p) => {
-                const on = tagged.includes(p.id);
+                const on = form.tagged.includes(p.id);
                 return (
                   <button
                     key={p.id}
                     type="button"
                     aria-pressed={on}
-                    onClick={() => setTagged(on ? tagged.filter((x) => x !== p.id) : [...tagged, p.id].slice(0, 10))}
+                    onClick={() => patchForm({ tagged: on ? form.tagged.filter((x) => x !== p.id) : [...form.tagged, p.id].slice(0, 10) })}
                     className={cn(
                       'inline-flex h-10 shrink-0 items-center gap-2 rounded-full pr-4 pl-1.5 text-sub font-semibold transition-colors',
                       on ? 'bg-tint-fill text-tint-ink' : 'bg-fill text-ink',
@@ -512,40 +544,40 @@ export function PostSheet({
         <div>
           <Label htmlFor="topic">Topics</Label>
           <div className="flex flex-wrap gap-2">
-            {chosen.map((t) => (
+            {form.chosen.map((t) => (
               <button
                 key={t}
                 type="button"
-                onClick={() => setChosen(chosen.filter((x) => x !== t))}
+                onClick={() => patchForm({ chosen: form.chosen.filter((x) => x !== t) })}
                 className="inline-flex h-10 items-center gap-1 rounded-full bg-tint-fill pr-3 pl-4 text-sub font-semibold text-tint-ink"
                 aria-label={`Remove #${t}`}
               >
                 #{t} <X className="size-4" />
               </button>
             ))}
-            {chosen.length < 5 && (
+            {form.chosen.length < 5 && (
               <Input
                 id="topic"
-                value={draft}
+                value={form.topicDraft}
                 maxLength={30}
-                onChange={(e) => setDraft(e.target.value)}
+                onChange={(e) => patchForm({ topicDraft: e.target.value })}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ',') {
                     e.preventDefault();
-                    addTopic(draft);
+                    addTopic(form.topicDraft);
                   }
                 }}
-                onBlur={() => draft.trim() && addTopic(draft)}
+                onBlur={() => form.topicDraft.trim() && addTopic(form.topicDraft)}
                 placeholder="Add a topic"
                 enterKeyHint="done"
                 className="h-10 w-40 flex-1 rounded-full"
               />
             )}
           </div>
-          {chosen.length < 5 && topics.some((t) => !chosen.includes(t)) && (
+          {form.chosen.length < 5 && topics.some((t) => !form.chosen.includes(t)) && (
             <div className="-mx-4 mt-2 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
               {topics
-                .filter((t) => !chosen.includes(t))
+                .filter((t) => !form.chosen.includes(t))
                 .slice(0, 8)
                 .map((t) => (
                   <button key={t} type="button" onClick={() => addTopic(t)} className="h-10 shrink-0 rounded-full bg-fill px-4 text-sub font-medium text-ink-2 hover:text-ink">
@@ -581,13 +613,26 @@ function ThreadSheet({
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const end = useRef<HTMLDivElement>(null);
+  const composer = useRef<HTMLTextAreaElement>(null);
   const last = useRef<Post | null>(null);
+  const storageKey = draftKey('line-reply', me.id, post?.id ?? 'closed');
   if (post) last.current = post;
   const shown = post ?? last.current;
 
   useEffect(() => {
-    if (post) setText('');
-  }, [post?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (post) setText(readDraft(storageKey, ''));
+  }, [post?.id, storageKey]);
+
+  function changeText(value: string) {
+    setText(value);
+    if (post) writeDraft(storageKey, value);
+  }
+
+  useEffect(() => {
+    if (!composer.current) return;
+    composer.current.style.height = '0px';
+    composer.current.style.height = `${Math.min(composer.current.scrollHeight, 112)}px`;
+  }, [text]);
 
   useEffect(() => {
     end.current?.scrollIntoView({ block: 'end', behavior: 'smooth' });
@@ -599,6 +644,7 @@ function ThreadSheet({
     setBusy(true);
     try {
       onAdded(await addPost({ team_id: post.team_id, date: todayISO(), kind: 'reply', body, parent_id: post.id }));
+      clearDraft(storageKey);
       setText('');
     } catch {
       toast('Not sent. Check your connection.', true);
@@ -663,13 +709,29 @@ function ThreadSheet({
           </ul>
           <div ref={end} />
           <form
-            className="flex items-center gap-2"
+            className="sticky bottom-0 z-10 -mx-4 flex items-end gap-2 border-t border-line/70 bg-glass px-4 pt-2 pb-3 backdrop-blur-xl"
             onSubmit={(e) => {
               e.preventDefault();
               send();
             }}
           >
-            <Input value={text} maxLength={500} onChange={(e) => setText(e.target.value)} placeholder="Reply" aria-label="Reply" enterKeyHint="send" className="rounded-full" />
+            <Textarea
+              ref={composer}
+              value={text}
+              rows={1}
+              maxLength={500}
+              onChange={(e) => changeText(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  send();
+                }
+              }}
+              placeholder="Reply"
+              aria-label="Reply"
+              enterKeyHint="send"
+              className="min-h-11 max-h-28 resize-none overflow-y-auto rounded-[22px] py-2.5 leading-5"
+            />
             <Button type="submit" variant="tint" size="icon" aria-label="Send" disabled={!text.trim() || busy}>
               <Send />
             </Button>
