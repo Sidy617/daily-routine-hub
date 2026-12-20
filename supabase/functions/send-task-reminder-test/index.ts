@@ -1,6 +1,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
 import webpush from 'npm:web-push@3.6.7';
+import { vapidKeyPairMatches } from '../_shared/vapid.ts';
 
 type WebPushSubscription = {
   endpoint: string;
@@ -84,6 +85,10 @@ Deno.serve(async (request) => {
   if (!subscription) return json({ error: 'Turn on task reminders on this device first' }, 404);
   if (!isWebPushSubscription(subscription.subscription)) {
     return json({ error: 'This device subscription is incomplete. Turn reminders off and on again.' }, 409);
+  }
+  if (!(await vapidKeyPairMatches(publicKey, privateKey))) {
+    console.error('Task reminder VAPID public and private keys do not match');
+    return json({ error: 'Task reminder push service is misconfigured. Contact an admin.' }, 500);
   }
 
   const { data: claimed, error: cooldownError } = await db.rpc('claim_task_reminder_test', {
