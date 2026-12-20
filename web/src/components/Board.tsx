@@ -754,10 +754,10 @@ function ThreadSheet({
               const target = commentsById.get(r.reply_to_id ?? post?.id ?? '');
               const targetAuthor = target ? byId.get(target.user_id) : undefined;
               return (
-                <li key={r.id} className={cn('flex gap-2.5', r.reply_to_id && r.reply_to_id !== post?.id && 'ml-6')}>
+                <li key={r.id} className="grid grid-cols-[28px_minmax(0,1fr)] items-start gap-2.5">
                   <Avatar person={who ?? { name: '?', colour: me.colour }} size={28} />
-                  <div className="min-w-0 flex-1">
-                    <div className="rounded-[16px] bg-fill px-3 py-2">
+                  <div className="min-w-0">
+                    <div className="w-full min-w-0 rounded-[16px] bg-fill px-3 py-2">
                       <p className="flex items-baseline gap-2">
                         <span className="title-case truncate text-sub font-semibold">@{who ? mentionHandle(who) : 'someone'}</span>
                         <time className="tabular shrink-0 text-cap text-ink-2">{relativeCommentTime(r.created_at, now)}</time>
@@ -765,13 +765,15 @@ function ThreadSheet({
                       {targetAuthor && <p className="mt-0.5 text-cap text-ink-2">Replying to @{mentionHandle(targetAuthor)}</p>}
                       <p className="whitespace-pre-wrap break-words text-body">{r.body}</p>
                     </div>
-                    <button type="button" onClick={() => startReply(r)} className="ml-2 mt-0.5 h-8 text-sub font-semibold text-ink-2 hover:text-tint">Reply</button>
+                    <div className="flex h-8 items-center justify-between px-2">
+                      <button type="button" onClick={() => startReply(r)} className="text-sub font-semibold text-ink-2 hover:text-tint">Reply</button>
+                      {r.user_id === me.id && (
+                        <button type="button" aria-label="Delete reply" onClick={() => remove(r.id)} className="grid size-8 place-items-center rounded-full text-ink-2 hover:bg-fill">
+                          <Trash2 className="size-4" />
+                        </button>
+                      )}
+                    </div>
                   </div>
-                  {r.user_id === me.id && (
-                    <button type="button" aria-label="Delete reply" onClick={() => remove(r.id)} className="grid size-10 shrink-0 place-items-center rounded-full text-ink-2 hover:bg-fill">
-                      <Trash2 className="size-4" />
-                    </button>
-                  )}
                 </li>
               );
             })}
