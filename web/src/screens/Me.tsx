@@ -227,8 +227,10 @@ function TaskRemindersRow({ userId }: { userId: string }) {
   const [permission, setPermission] = useState<NotificationPermission | 'unsupported'>(() =>
     typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported',
   );
-  const [busy, setBusy] = useState(false);
+  const [busyAction, setBusyAction] = useState<'enable' | 'disable' | null>(null);
+  const [refreshingSubscription, setRefreshingSubscription] = useState(false);
   const [sendingTest, setSendingTest] = useState(false);
+  const busy = busyAction !== null;
 
   const supported = typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && window.isSecureContext;
 
@@ -253,7 +255,7 @@ function TaskRemindersRow({ userId }: { userId: string }) {
 
   async function setReminders(next: boolean) {
     if (busy) return;
-    setBusy(true);
+    setBusyAction(next ? 'enable' : 'disable');
     try {
       if (!supported) throw new Error('Push reminders are not available in this browser. On iPhone, add the app to your Home Screen first.');
       if (!next) {
@@ -274,17 +276,17 @@ function TaskRemindersRow({ userId }: { userId: string }) {
       if (nextPermission !== 'granted') throw new Error(nextPermission === 'denied' ? 'Allow notifications in your browser settings, then try again.' : 'Notification permission was not granted.');
 
       const registration = await navigator.serviceWorker.register('/service-worker.js');
-      const subscription = await registration.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: decodeBase64Url(VAPID_PUBLIC_KEY),
-      });
+      const existing = await registration.pushManager.getSubscription();
+      const subscription = existing && usesCurrentVapidKey(existing)
+        ? existing
+        : await refreshTaskReminderSubscription(registration, userId, setRefreshingSubscription);
       await saveTaskReminderSubscription(userId, subscription.toJSON(), Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
       setEnabled(true);
       toast('Task reminders enabled on this device');
     } catch (error) {
       toast(taskReminderError(error), true);
     } finally {
-      setBusy(false);
+      setBusyAction(null);
     }
   }
 
@@ -294,11 +296,25 @@ function TaskRemindersRow({ userId }: { userId: string }) {
     try {
       const registration = await navigator.serviceWorker.getRegistration();
       const subscription = await registration?.pushManager.getSubscription();
-      if (!subscription) {
+      if (!registration || !subscription) {
         setEnabled(false);
         throw new Error('This device is not subscribed. Turn task reminders off and on again.');
       }
-      await sendTaskReminderTest(subscription.endpoint);
+      let current = subscription;
+      if (!usesCurrentVapidKey(current)) {
+        current = await refreshTaskReminderSubscription(registration, userId, setRefreshingSubscription);
+        setEnabled(true);
+      }
+      try {
+        await sendTaskReminderTest(current.endpoint);
+      } catch (error) {
+        if (!(error instanceof Error) || !/push service rejected this device subscription/i.test(error.message)) throw error;
+        current = await refreshTaskReminderSubscription(registration, userId, setRefreshingSubscription);
+        setEnabled(true);
+        await sendTaskReminderTest(current.endpoint);
+        toast('Device refreshed and test notification sent');
+        return;
+      }
       toast('Test notification sent to this device');
     } catch (error) {
       const message = taskReminderError(error);
@@ -311,11 +327,17 @@ function TaskRemindersRow({ userId }: { userId: string }) {
 
   const detail = !supported
     ? 'Not available in this browser'
-    : enabled
-      ? 'On for this device'
-      : permission === 'denied'
-        ? 'Blocked in browser settings'
-        : 'At block start, when tasks are unfinished';
+    : refreshingSubscription
+      ? 'Refreshing this device…'
+      : busyAction === 'enable'
+        ? 'Setting up reminders…'
+        : busyAction === 'disable'
+          ? 'Turning reminders off…'
+          : enabled
+            ? 'On for this device'
+            : permission === 'denied'
+              ? 'Blocked in browser settings'
+              : 'At block start, when tasks are unfinished';
 
   return (
     <Row
@@ -325,7 +347,7 @@ function TaskRemindersRow({ userId }: { userId: string }) {
       sub={detail}
       below={(
         <span className="text-sub text-ink-2">
-          <span className="block">Notifications are sent at block start with its unfinished tasks. Blocks with everything complete are skipped. This device's time zone is used.</span>
+          <span className="block">{refreshingSubscription ? 'Refreshing this device’s push subscription.' : 'Notifications are sent at block start with its unfinished tasks. Blocks with everything complete are skipped. This device’s time zone is used.'}</span>
           {enabled && (
             <Button type="button" size="md" variant="quiet" className="mt-2" disabled={sendingTest || busy} onClick={sendTestNotification}>
               <Send aria-hidden="true" />
@@ -345,6 +367,38 @@ function taskReminderError(error: unknown): string {
     return 'Task reminders are not deployed yet. Apply the task reminder migrations to Supabase, then try again.';
   }
   return message || 'Could not update task reminders.';
+}
+
+function usesCurrentVapidKey(subscription: PushSubscription): boolean {
+  const configuredKey = subscription.options.applicationServerKey;
+  if (!configuredKey) return false;
+  const actual = new Uint8Array(configuredKey);
+  const expected = new Uint8Array(decodeBase64Url(VAPID_PUBLIC_KEY));
+  return actual.length === expected.length && actual.every((byte, index) => byte === expected[index]);
+}
+
+async function refreshTaskReminderSubscription(
+  registration: ServiceWorkerRegistration,
+  userId: string,
+  setRefreshing: (refreshing: boolean) => void,
+): Promise<PushSubscription> {
+  setRefreshing(true);
+  try {
+    const previous = await registration.pushManager.getSubscription();
+    if (previous) {
+      const endpoint = previous.endpoint;
+      await previous.unsubscribe();
+      await removeTaskReminderSubscription(endpoint);
+    }
+    const subscription = await registration.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: decodeBase64Url(VAPID_PUBLIC_KEY),
+    });
+    await saveTaskReminderSubscription(userId, subscription.toJSON(), Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
+    return subscription;
+  } finally {
+    setRefreshing(false);
+  }
 }
 
 function decodeBase64Url(value: string): ArrayBuffer {

@@ -26,6 +26,17 @@ function isWebPushSubscription(value: unknown): value is WebPushSubscription {
     && typeof subscription.keys?.auth === 'string';
 }
 
+function safeProviderReason(error: unknown): string {
+  const body = (error as { body?: unknown } | null)?.body;
+  if (typeof body !== 'string') return '';
+  return body
+    .replace(/https?:\/\/[^\s"'<>]+/gi, '[url]')
+    .replace(/\b[A-Za-z0-9_=-]{40,}\b/g, '[redacted]')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 240);
+}
+
 Deno.serve(async (request) => {
   if (request.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
   if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
@@ -92,6 +103,7 @@ Deno.serve(async (request) => {
     return json({ sent: true });
   } catch (error) {
     const statusCode = (error as { statusCode?: number }).statusCode;
+    console.error('Task reminder test push failed', statusCode ?? 'unknown status', safeProviderReason(error));
     if (statusCode === 404 || statusCode === 410) {
       await db.from('task_reminder_subscriptions').delete().eq('id', subscription.id);
       return json({ error: 'This device subscription expired. Turn reminders off and on again.' }, 410);
@@ -104,7 +116,6 @@ Deno.serve(async (request) => {
     if (statusCode === 401 || statusCode === 403) {
       return json({ error: 'The push service rejected this device subscription. Turn task reminders off, then on again to refresh it.' }, 409);
     }
-    console.error('Task reminder test push failed', statusCode ?? 'unknown status');
     return json({ error: 'The test push could not be delivered. Check the VAPID settings and try again.' }, 502);
   }
 });
