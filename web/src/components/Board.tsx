@@ -62,6 +62,7 @@ export function Board({ me, team, people, here, openPostId }: { me: Profile; tea
   const [writing, setWriting] = useState<{ edit?: Post } | null>(null);
   const [threadId, setThreadId] = useState<string | null>(null);
   const [removing, setRemoving] = useState<Post | null>(null);
+  const pendingReactions = useRef(new Set<string>());
 
   // The "+" beside the tab bar writes a new line.
   useEffect(() => {
@@ -82,19 +83,29 @@ export function Board({ me, team, people, here, openPostId }: { me: Profile; tea
   const patch = (fn: (d: Data) => Data) => data && setData(fn(data));
 
   async function toggleReaction(post: Post, kind: ReactionKind, mine: boolean) {
-    if (!data) return;
-    const before = data;
-    patch((d) => ({
-      ...d,
-      reactions: mine
-        ? d.reactions.filter((r) => !(r.post_id === post.id && r.user_id === me.id && r.kind === kind))
-        : [...d.reactions, { id: `new-${Date.now()}`, post_id: post.id, user_id: me.id, kind }],
-    }));
+    const key = `${post.id}:${kind}`;
+    if (!data || pendingReactions.current.has(key)) return;
+    pendingReactions.current.add(key);
+    const previous = data.reactions.filter((reaction) => reaction.post_id === post.id && reaction.user_id === me.id && reaction.kind === kind);
+    const updateReaction = (reactions: Reaction[], add: boolean) => [
+      ...reactions.filter((reaction) => !(reaction.post_id === post.id && reaction.user_id === me.id && reaction.kind === kind)),
+      ...(add ? previous.length ? previous : [{ id: `new-${Date.now()}`, post_id: post.id, user_id: me.id, kind }] : []),
+    ];
+    setData((current) => current ? {
+      ...current,
+      reactions: updateReaction(current.reactions, !mine),
+    } : current);
     try {
-      await (mine ? unreact(post.id, me.id, kind) : react(post.id, kind));
-    } catch {
-      setData(before);
-      toast('That did not save. Check your connection.', true);
+      await (mine ? unreact(post.id, me.id, kind) : react(post.id, me.id, kind));
+    } catch (error) {
+      setData((current) => current ? {
+        ...current,
+        reactions: updateReaction(current.reactions, mine),
+      } : current);
+      const reason = error instanceof Error ? error.message : 'Please try again.';
+      toast(`Reaction did not save. ${reason}`, true);
+    } finally {
+      pendingReactions.current.delete(key);
     }
   }
 
@@ -738,6 +749,7 @@ function ThreadSheet({
 
   const author = shown ? byId.get(shown.user_id) : undefined;
   const replyReady = !!draft.text.trim();
+  const rootReplies = shown ? orderedReplies(shown.id) : [];
   function likeButton(comment: Post) {
     const like = tally(reactions, comment.id, me.id).clap;
     return (
@@ -758,10 +770,10 @@ function ThreadSheet({
     const person = byId.get(reply.user_id);
     const children = orderedReplies(reply.id);
     return (
-      <li key={reply.id} className="relative min-w-0 before:absolute before:-left-4 before:top-0 before:h-[18px] before:w-4 before:rounded-bl-xl before:border-b-2 before:border-l-2 before:border-tint/70">
+      <li key={reply.id} className="relative min-w-0 before:absolute before:-left-[18px] before:top-0 before:h-[18px] before:w-[18px] before:rounded-bl-xl before:border-b-2 before:border-l-2 before:border-tint/70">
         <article className="flex min-w-0 gap-3">
-          <Avatar person={person ?? { name: '?', colour: me.colour }} size={34} />
-          <div className="min-w-0 flex-1">
+          <Avatar person={person ?? { name: '?', colour: me.colour }} size={34} className="z-10" />
+          <div className="relative z-10 min-w-0 flex-1">
             <p className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
               <span className="title-case text-body font-semibold">{person?.name ?? 'Someone'}</span>
               <time className="tabular text-sub text-ink-2">{relativeCommentTime(reply.created_at, now)}</time>
@@ -848,9 +860,9 @@ function ThreadSheet({
 
             <ul className="space-y-5">
               <li className="min-w-0">
-                <article className="flex min-w-0 gap-3">
-                  <Avatar person={author ?? { name: '?', colour: me.colour }} size={38} />
-                  <div className="min-w-0 flex-1">
+                <article className={cn('relative flex min-w-0 gap-3', rootReplies.length > 0 && 'before:pointer-events-none before:absolute before:left-[18px] before:top-[19px] before:bottom-0 before:z-0 before:border-l-2 before:border-tint/70')}>
+                  <Avatar person={author ?? { name: '?', colour: me.colour }} size={38} className="z-10" />
+                  <div className="relative z-10 min-w-0 flex-1">
                     <p className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                       <span className="title-case text-body font-semibold">{author?.name ?? 'Someone'}</span>
                       <time className="tabular text-sub text-ink-2">{relativeCommentTime(shown.created_at, now)}</time>
@@ -865,9 +877,9 @@ function ThreadSheet({
                     </div>
                   </div>
                 </article>
-                {orderedReplies(shown.id).length > 0 && (
-                  <ul className="relative ml-[19px] mt-1 space-y-4 border-l-2 border-tint/70 pl-4">
-                    {orderedReplies(shown.id).map(renderReply)}
+                {rootReplies.length > 0 && (
+                  <ul className="relative ml-[18px] space-y-4 border-l-2 border-tint/70 pl-4">
+                    {rootReplies.map(renderReply)}
                   </ul>
                 )}
               </li>

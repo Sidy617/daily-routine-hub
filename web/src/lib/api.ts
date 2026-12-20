@@ -311,8 +311,11 @@ export async function unpinPost(postId: string) {
   must(await db.from('post_pins').delete().eq('post_id', postId));
 }
 
-export async function react(postId: string, kind: ReactionKind) {
-  must(await db.from('post_reactions').insert({ post_id: postId, kind }));
+export async function react(postId: string, userId: string, kind: ReactionKind) {
+  must(await db.from('post_reactions').upsert(
+    { post_id: postId, user_id: userId, kind },
+    { onConflict: 'post_id,user_id,kind', ignoreDuplicates: true },
+  ));
 }
 
 export async function unreact(postId: string, userId: string, kind: ReactionKind) {
