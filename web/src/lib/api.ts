@@ -98,7 +98,7 @@ export async function getBlocks(userId: string): Promise<Block[]> {
   return must(await db.from('blocks').select('*').eq('user_id', userId).order('position').order('starts'));
 }
 
-export async function saveBlocks(userId: string, next: Omit<Block, 'user_id'>[], removedIds: string[]) {
+async function saveBlocks(userId: string, next: Omit<Block, 'user_id'>[], removedIds: string[]) {
   if (removedIds.length) must(await db.from('blocks').delete().in('id', removedIds));
   const rows = next.map((b, position) => ({ ...b, position, user_id: userId }));
   const fresh = rows.filter((b) => b.id.startsWith('new-')).map(({ id: _id, ...rest }) => rest);
@@ -107,7 +107,7 @@ export async function saveBlocks(userId: string, next: Omit<Block, 'user_id'>[],
   if (fresh.length) must(await db.from('blocks').insert(fresh));
 }
 
-export const STARTER_BLOCKS: Omit<Block, 'id' | 'user_id'>[] = [
+const STARTER_BLOCKS: Omit<Block, 'id' | 'user_id'>[] = [
   { name: 'Morning', starts: '06:00', ends: '06:15', position: 0, tasks: ['Set the day\'s aim'] },
   { name: 'Study', starts: '07:00', ends: '16:00', position: 1, tasks: [] },
   { name: 'Build', starts: '16:00', ends: '20:00', position: 2, tasks: [] },
@@ -192,7 +192,6 @@ export async function deleteTask(id: string) {
   must(await db.from('tasks').delete().eq('id', id));
 }
 
-export type { Status };
 
 // Totals for team, week and month ----------------------------------------
 

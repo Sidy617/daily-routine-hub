@@ -15,7 +15,7 @@
 
 export type GlassSurface = "squircle" | "circle" | "concave" | "lip"
 
-export type GlassOptics = {
+type GlassOptics = {
   /** Shape of the rim's cross-section. */
   surface?: GlassSurface
   /** Index of refraction of the glass (air is 1). */
@@ -47,7 +47,7 @@ export const DEFAULT_IOR = 1.5
 /** Thickness relative to the bezel when none is given. */
 export const DEFAULT_THICKNESS_RATIO = 1.4
 /** Samples taken across the bezel; one per 8-bit step of the encoded map. */
-export const PROFILE_SAMPLES = 128
+const PROFILE_SAMPLES = 128
 
 const MAX_MAP_SIZE = 480
 const cache = new Map<string, DisplacementMap>()
@@ -60,7 +60,7 @@ const smootherstep = (t: number) => t * t * t * (t * (t * 6 - 15) + 10)
  * Height of the glass across the bezel, normalised to 0 – 1.
  * `t` runs from 0 at the outer edge to 1 where the flat top begins.
  */
-export const surfaces: Record<GlassSurface, (t: number) => number> = {
+const surfaces: Record<GlassSurface, (t: number) => number> = {
   /** Quarter circle: y = √(1 − (1 − t)²). Steep edge, round shoulder. */
   circle: (t) => Math.sqrt(1 - (1 - t) ** 2),
   /** Squircle: y = ⁴√(1 − (1 − t)⁴). Apple's profile — the flat top blends in smoothly. */
@@ -78,13 +78,13 @@ export const surfaces: Record<GlassSurface, (t: number) => number> = {
  * Snell's law: n₁ sin θ₁ = n₂ sin θ₂.
  * Returns the refracted angle, or `null` on total internal reflection.
  */
-export function refract(incidence: number, n1: number, n2: number): number | null {
+function refract(incidence: number, n1: number, n2: number): number | null {
   const s = (n1 / n2) * Math.sin(incidence)
   return Math.abs(s) > 1 ? null : Math.asin(s)
 }
 
 /** Slope dy/dt of a surface, by central difference. */
-export function surfaceSlope(surface: GlassSurface, t: number) {
+function surfaceSlope(surface: GlassSurface, t: number) {
   const f = surfaces[surface]
   const e = 1e-4
   const a = Math.max(0, t - e)
@@ -100,7 +100,7 @@ export function surfaceSlope(surface: GlassSurface, t: number) {
  * refracts to θ₂ = asin(sin θ₁ / n) and travels down the glass height h, so
  * it shifts by h · tan(θ₁ − θ₂).
  */
-export function displacementProfile({
+function displacementProfile({
   surface = "squircle",
   ior = DEFAULT_IOR,
   thickness,

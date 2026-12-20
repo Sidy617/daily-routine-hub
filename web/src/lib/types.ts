@@ -16,7 +16,7 @@ export interface Profile {
   team_is_personal?: boolean;
 }
 
-export type NotificationKind = 'tag' | 'reply';
+type NotificationKind = 'tag' | 'reply';
 
 export interface AppNotification {
   id: string;

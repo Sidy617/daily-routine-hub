@@ -7,7 +7,7 @@ import { SantaHatLogo } from './ui/santa-hat-logo';
 // The Simulation logo, traced from the brand picture: a ring holding four bars. The top three run
 // straight past the centre before turning back round it; the last opens into a leaf.
 // Same drawing as public/icon.svg (made by scripts/make-icons.mjs).
-export const LOGO_PATHS = [
+const LOGO_PATHS = [
   'M49.7 34H110A76 76 0 1 1 34 110',
   'M26.3 61H120C142 61 160 81.6 160 107A50.3 50 0 0 1 59.5 110',
   'M16.3 85H112C126 85 137 96 137 112C137 128 131 146 116 153',
@@ -30,7 +30,7 @@ function Lines() {
  * The Simulation logo as orange glass tubes: a dark edge with a soft shadow, the orange body,
  * and a light line along the top. Small marks drop the light line and draw thicker so they stay solid.
  */
-export function BrandMark({ size = 36, className }: { size?: number; className?: string }) {
+function BrandMark({ size = 36, className }: { size?: number; className?: string }) {
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
   if (isFestiveSeason()) {
     return (
@@ -102,7 +102,7 @@ const LETTERS = [
   'M317 38V2l28 36V2', // N
 ];
 
-export function Wordmark({ height, className }: { height: number; className?: string }) {
+function Wordmark({ height, className }: { height: number; className?: string }) {
   return (
     <svg
       viewBox="-3 -1 351 42"

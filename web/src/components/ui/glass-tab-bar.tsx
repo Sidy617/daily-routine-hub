@@ -21,7 +21,7 @@ import "./glass-tab-bar-utils/glass-tab-bar.css";
  * as if seen through a lens. A separate round glass button sits beside the bar.
  */
 
-export type GlassTab = { id: string; label: string; icon: ReactNode };
+type GlassTab = { id: string; label: string; icon: ReactNode };
 
 type Props = {
   tabs: GlassTab[];
@@ -128,5 +128,3 @@ export function GlassTabBar({
     </div>
   );
 }
-
-export default GlassTabBar;

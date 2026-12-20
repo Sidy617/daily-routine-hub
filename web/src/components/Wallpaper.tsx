@@ -13,7 +13,7 @@ function sceneFor(phase: ReturnType<typeof skyAt>['from']) {
 
 /** Puts this minute's sky on <html>: the two phases of the day it is between and how far, and where the
  *  sun or moon is. Each theme gives the phases their colours (--phase-<phase>-top and so on). */
-export function paintSky(date = new Date()) {
+function paintSky(date = new Date()) {
   const s = skyAt(minutesNow(date));
   const root = document.documentElement;
   for (const c of COLOURS) {
