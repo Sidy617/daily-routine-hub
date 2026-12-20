@@ -263,7 +263,7 @@ function TaskRemindersRow({ userId }: { userId: string }) {
   }, [supported, userId]);
 
   async function setReminders(next: boolean) {
-    if (busy) return;
+    if (busy || refreshingSubscription) return;
     setBusyAction(next ? 'enable' : 'disable');
     try {
       if (!supported) throw new Error('Push reminders are not available in this browser. On iPhone, add the app to your Home Screen first.');
@@ -300,7 +300,7 @@ function TaskRemindersRow({ userId }: { userId: string }) {
   }
 
   async function sendTestNotification() {
-    if (sendingTest) return;
+    if (sendingTest || refreshingSubscription) return;
     setSendingTest(true);
     try {
       const registration = await navigator.serviceWorker.getRegistration();
@@ -358,14 +358,14 @@ function TaskRemindersRow({ userId }: { userId: string }) {
         <span className="text-sub text-ink-2">
           <span className="block">{refreshingSubscription ? 'Refreshing this device’s push subscription.' : 'Notifications are sent at block start with its unfinished tasks. Blocks with everything complete are skipped. This device’s time zone is used.'}</span>
           {enabled && (
-            <Button type="button" size="md" variant="quiet" className="mt-2" disabled={sendingTest || busy} onClick={sendTestNotification}>
+            <Button type="button" size="md" variant="quiet" className="mt-2" disabled={sendingTest || busy || refreshingSubscription} onClick={sendTestNotification}>
               <Send aria-hidden="true" />
               {sendingTest ? 'Sending…' : 'Send test notification'}
             </Button>
           )}
         </span>
       )}
-      control={<Switch aria-label="Task reminders" checked={enabled} disabled={busy || sendingTest || !supported} onCheckedChange={setReminders} />}
+      control={<Switch aria-label="Task reminders" checked={enabled} disabled={busy || sendingTest || refreshingSubscription || !supported} onCheckedChange={setReminders} />}
     />
   );
 }
