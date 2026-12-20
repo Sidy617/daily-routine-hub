@@ -69,11 +69,29 @@ await probe('columns task_reminder_deliveries?select=message_key', await fetch(
 await probe('columns task_reminder_deliveries?select=sent_at,rewarded_at', await fetch(
   `${url}/rest/v1/task_reminder_deliveries?select=sent_at,rewarded_at&limit=0`, { headers },
 ));
+await probe('table task_reminder_activity_states', await fetch(
+  `${url}/rest/v1/task_reminder_activity_states?select=subscription_id&limit=0`, { headers },
+));
 await probe('table task_reminder_test_cooldowns', await fetch(
   `${url}/rest/v1/task_reminder_test_cooldowns?select=subscription_id&limit=0`, { headers },
 ));
+await probe('table task_reminder_activity_states', await fetch(
+  `${url}/rest/v1/task_reminder_activity_states?select=subscription_id&limit=0`, { headers },
+));
 await probe('action claim_task_reminder_test', await fetch(
   `${url}/rest/v1/rpc/claim_task_reminder_test`, { method: 'POST', headers, body: JSON.stringify({ p_subscription_id: null }) },
+));
+await probe('action claim_task_reminder_activity_change', await fetch(
+  `${url}/rest/v1/rpc/claim_task_reminder_activity_change`, {
+    method: 'POST', headers,
+    body: JSON.stringify({ p_subscription_id: null, p_local_date: null, p_activity_key: null, p_suppress: false }),
+  },
+));
+await probe('action claim_task_reminder_activity_change', await fetch(
+  `${url}/rest/v1/rpc/claim_task_reminder_activity_change`, {
+    method: 'POST', headers,
+    body: JSON.stringify({ p_subscription_id: null, p_local_date: null, p_activity_key: null, p_suppress: false }),
+  },
 ));
 await probe('function send-task-reminder-test', await fetch(
   `${url}/functions/v1/send-task-reminder-test`, {
@@ -105,4 +123,4 @@ if (fails.length) {
   console.error(`\n${fails.length} missing in the live Supabase deployment: ${fails.join(', ')}. Deploy the required schema and Edge Function changes before merging.`);
   process.exit(1);
 }
-console.log(`\napi ok: ${tables.length} tables, ${embeds.length} links, ${selects.length} column lists, ${rpcs.length} actions, 7 reminder-function checks`);
+console.log(`\napi ok: ${tables.length} tables, ${embeds.length} links, ${selects.length} column lists, ${rpcs.length} actions, 11 reminder-function checks`);

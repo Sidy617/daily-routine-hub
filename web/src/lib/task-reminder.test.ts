@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { createTaskReminder, type ReminderDeliveryHistory, type ReminderMessageKey } from '../../../supabase/functions/_shared/task-reminder-copy';
+import {
+  createTaskReminder,
+  findNextReminderActivity,
+  reminderActivityKey,
+  type ReminderActivityBlock,
+  type ReminderActivityTask,
+  type ReminderDeliveryHistory,
+  type ReminderMessageKey,
+} from '../../../supabase/functions/_shared/task-reminder-copy';
 
 const now = '2026-12-20T12:00:00.000Z';
 const day = 24 * 60 * 60 * 1000;
@@ -29,7 +37,55 @@ const input = (overrides: Partial<Parameters<typeof createTaskReminder>[0]> = {}
   ...overrides,
 });
 
+const activityBlock = (overrides: Partial<ReminderActivityBlock> = {}): ReminderActivityBlock => ({
+  id: 'block-1',
+  name: 'Morning planning',
+  starts: '08:00:00',
+  ends: '09:00:00',
+  position: 0,
+  ...overrides,
+});
+
+const activityTask = (overrides: Partial<ReminderActivityTask> = {}): ReminderActivityTask => ({
+  id: 'task-1',
+  dayBlockId: 'block-1',
+  text: 'Review the day plan',
+  status: 'todo',
+  position: 0,
+  ...overrides,
+});
+
 describe('task reminder copy', () => {
+  it('selects the active unfinished activity before upcoming blocks', () => {
+    const next = findNextReminderActivity(
+      [activityBlock(), activityBlock({ id: 'block-2', name: 'Study', starts: '09:00:00', ends: '10:00:00', position: 1 })],
+      [activityTask(), activityTask({ id: 'task-2', dayBlockId: 'block-2', text: 'Read notes', position: 0 })],
+      '08:30',
+    );
+
+    expect(next?.block.id).toBe('block-1');
+    expect(next?.tasks.map((task) => task.text)).toEqual(['Review the day plan']);
+  });
+
+  it('moves to the nearest upcoming unfinished activity after the current one is complete', () => {
+    const next = findNextReminderActivity(
+      [activityBlock(), activityBlock({ id: 'block-2', name: 'Study', starts: '09:00:00', ends: '10:00:00', position: 1 })],
+      [activityTask({ status: 'done' }), activityTask({ id: 'task-2', dayBlockId: 'block-2', text: 'Read notes', position: 0 })],
+      '08:30',
+    );
+
+    expect(next?.block.id).toBe('block-2');
+  });
+
+  it('detects when the next activity signature changes', () => {
+    const first = findNextReminderActivity([activityBlock()], [activityTask()], '08:30');
+    const changed = findNextReminderActivity([activityBlock()], [activityTask({ text: 'Review the updated plan' })], '08:30');
+
+    expect(first).not.toBeNull();
+    expect(changed).not.toBeNull();
+    expect(reminderActivityKey(first!)).not.toBe(reminderActivityKey(changed!));
+  });
+
   it('skips blocks with no unfinished tasks', () => {
     expect(createTaskReminder(input({ tasks: [] }))).toBeNull();
     expect(createTaskReminder(input({ tasks: [{ text: 'Already done', status: 'done' }] }))).toBeNull();

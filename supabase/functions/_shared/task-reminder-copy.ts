@@ -10,6 +10,26 @@ export type ReminderDeliveryHistory = {
   createdAt: string;
   sentAt: string | null;
   rewardedAt: string | null;
+  countsAsOutcome?: boolean;
+};
+
+export type ReminderActivityBlock = {
+  id: string;
+  name: string;
+  starts: string;
+  ends: string;
+  position: number;
+};
+
+export type ReminderActivityTask = ReminderTask & {
+  id: string;
+  dayBlockId: string;
+  position: number;
+};
+
+export type NextReminderActivity = {
+  block: ReminderActivityBlock;
+  tasks: ReminderActivityTask[];
 };
 
 export type TaskReminder = {
@@ -33,6 +53,38 @@ const OUTCOME_WINDOW_MS = 2 * 60 * 60 * 1000;
 const NOVELTY_RECOVERY_MS = 14 * 24 * 60 * 60 * 1000;
 const NOVELTY_FLOOR = 0.35;
 
+export function findNextReminderActivity(
+  blocks: ReminderActivityBlock[],
+  tasks: ReminderActivityTask[],
+  currentMinute: string,
+): NextReminderActivity | null {
+  const orderedBlocks = [...blocks].sort((a, b) =>
+    a.starts.localeCompare(b.starts) || a.position - b.position,
+  );
+  const active = orderedBlocks.filter((block) =>
+    block.starts.slice(0, 5) <= currentMinute && block.ends.slice(0, 5) > currentMinute,
+  );
+  const upcoming = orderedBlocks.filter((block) => block.starts.slice(0, 5) > currentMinute);
+
+  for (const block of [...active, ...upcoming]) {
+    const pending = tasks
+      .filter((task) => task.dayBlockId === block.id && task.status !== 'done' && task.text.trim())
+      .sort((a, b) => a.position - b.position);
+    if (pending.length) return { block, tasks: pending };
+  }
+  return null;
+}
+
+export function reminderActivityKey(activity: NextReminderActivity): string {
+  const signature = JSON.stringify({
+    blockId: activity.block.id,
+    name: activity.block.name,
+    starts: activity.block.starts,
+    tasks: activity.tasks.map(({ id, text }) => ({ id, text })),
+  });
+  return `${activity.block.id}:${stableHash(signature).toString(36)}`;
+}
+
 function clip(value: string, maxLength: number): string {
   const text = value.replace(/\s+/g, ' ').trim();
   return text.length > maxLength ? `${text.slice(0, maxLength - 1).trimEnd()}…` : text;
@@ -50,6 +102,7 @@ function stableHash(value: string): number {
 function chooseMessageKey(input: ReminderCopyInput): ReminderMessageKey {
   const now = Date.parse(input.now ?? new Date().toISOString());
   const mature = input.recentDeliveries.filter((delivery) => {
+    if (delivery.countsAsOutcome === false) return false;
     if (!delivery.sentAt) return false;
     const sentAt = Date.parse(delivery.sentAt);
     return Number.isFinite(sentAt) && now - sentAt >= OUTCOME_WINDOW_MS;
