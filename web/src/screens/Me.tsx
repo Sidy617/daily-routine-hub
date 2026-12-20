@@ -242,14 +242,16 @@ function TaskRemindersRow({ userId }: { userId: string }) {
     };
     void (async () => {
       try {
-        const registration = await navigator.serviceWorker.getRegistration();
-        if (!registration || !live) return;
+        const installed = await navigator.serviceWorker.getRegistration();
+        if (!installed || !live) return;
+        const registration = await navigator.serviceWorker.ready;
+        if (!live) return;
         const existing = await registration.pushManager.getSubscription();
         if (!existing || !live) return;
         setPermission(Notification.permission);
         const subscription = usesCurrentVapidKey(existing)
           ? existing
-          : await refreshTaskReminderSubscription(registration, userId, existing, setRefreshing);
+          : await refreshTaskReminderSubscription(userId, existing, setRefreshing);
         if (!live) return;
         const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
         setEnabled(await syncTaskReminderTimezone(subscription.endpoint, timezone));
@@ -284,12 +286,18 @@ function TaskRemindersRow({ userId }: { userId: string }) {
       setPermission(nextPermission);
       if (nextPermission !== 'granted') throw new Error(nextPermission === 'denied' ? 'Allow notifications in your browser settings, then try again.' : 'Notification permission was not granted.');
 
-      const registration = await navigator.serviceWorker.register('/service-worker.js');
+      await navigator.serviceWorker.register('/service-worker.js');
+      // First registration can still be installing; PushManager needs the active worker.
+      const registration = await navigator.serviceWorker.ready;
       const existing = await registration.pushManager.getSubscription();
       const subscription = existing && usesCurrentVapidKey(existing)
         ? existing
-        : await refreshTaskReminderSubscription(registration, userId, existing, setRefreshingSubscription);
-      await saveTaskReminderSubscription(userId, subscription.toJSON(), Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
+        : await refreshTaskReminderSubscription(userId, existing, setRefreshingSubscription);
+      // refreshTaskReminderSubscription persists a newly created subscription itself.
+      // Only persist here when reusing an existing browser subscription.
+      if (existing && usesCurrentVapidKey(existing)) {
+        await saveTaskReminderSubscription(userId, subscription.toJSON(), Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
+      }
       setEnabled(true);
       toast('Task reminders enabled on this device');
     } catch (error) {
@@ -311,14 +319,14 @@ function TaskRemindersRow({ userId }: { userId: string }) {
       }
       let current = subscription;
       if (!usesCurrentVapidKey(current)) {
-        current = await refreshTaskReminderSubscription(registration, userId, current, setRefreshingSubscription);
+        current = await refreshTaskReminderSubscription(userId, current, setRefreshingSubscription);
         setEnabled(true);
       }
       try {
         await sendTaskReminderTest(current.endpoint);
       } catch (error) {
         if (!(error instanceof Error) || !/push service rejected this device subscription/i.test(error.message)) throw error;
-        current = await refreshTaskReminderSubscription(registration, userId, current, setRefreshingSubscription);
+        current = await refreshTaskReminderSubscription(userId, current, setRefreshingSubscription);
         setEnabled(true);
         await sendTaskReminderTest(current.endpoint);
         toast('Device refreshed and test notification sent');
@@ -387,13 +395,14 @@ function usesCurrentVapidKey(subscription: PushSubscription): boolean {
 }
 
 async function refreshTaskReminderSubscription(
-  registration: ServiceWorkerRegistration,
   userId: string,
   previous: PushSubscription | null,
   setRefreshing: (refreshing: boolean) => void,
 ): Promise<PushSubscription> {
   setRefreshing(true);
   try {
+    const registration = await navigator.serviceWorker.ready;
+    if (!registration.active) throw new Error('The notification service is still starting. Wait a moment and try again.');
     if (previous) {
       await previous.unsubscribe();
     }
