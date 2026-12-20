@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Ellipsis, HandHeart, Lightbulb, MessageCircle, Pencil, Pin, PinOff, Plus, Reply, Send, Target, ThumbsUp, Trash2, X, Flame, BookOpen } from 'lucide-react';
+import { ArrowDownUp, BookOpen, ChevronDown, Ellipsis, Flame, HandHeart, Lightbulb, MessageCircle, Pencil, Pin, PinOff, Plus, Reply, Send, Target, ThumbsUp, Trash2, X } from 'lucide-react';
 import { addPost, boardPins, boardPosts, boardReactions, deletePost, editPost, pinPost, react, unpinPost, unreact } from '@/lib/api';
 import { KIND_LABEL, REACTIONS, arrange, cleanTopic, kindForHour, tally, usedTopics } from '@/lib/board';
 import { addDays, clock, dayLabel, todayISO } from '@/lib/dates';
@@ -632,6 +632,7 @@ function ThreadSheet({
   const [draft, setDraftState] = useState<{ text: string; replyToId: string | null }>({ text: '', replyToId: null });
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(() => Date.now());
+  const [newestFirst, setNewestFirst] = useState(true);
   const formId = useId();
   const end = useRef<HTMLDivElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
@@ -643,6 +644,20 @@ function ThreadSheet({
   const commentsById = new Map(comments.map((comment) => [comment.id, comment]));
   const replyTarget = draft.replyToId ? commentsById.get(draft.replyToId) ?? null : null;
   const targetPerson = replyTarget ? byId.get(replyTarget.user_id) : undefined;
+  const repliesByTarget = new Map<string, Post[]>();
+  for (const reply of replies) {
+    const targetId = reply.reply_to_id && commentsById.has(reply.reply_to_id) ? reply.reply_to_id : post?.id;
+    if (!targetId) continue;
+    const list = repliesByTarget.get(targetId) ?? [];
+    list.push(reply);
+    repliesByTarget.set(targetId, list);
+  }
+
+  function orderedReplies(targetId: string) {
+    return [...(repliesByTarget.get(targetId) ?? [])].sort((a, b) => newestFirst
+      ? b.created_at.localeCompare(a.created_at)
+      : a.created_at.localeCompare(b.created_at));
+  }
 
   useEffect(() => {
     if (!post) return;
@@ -717,81 +732,66 @@ function ThreadSheet({
 
   const author = shown ? byId.get(shown.user_id) : undefined;
   const replyReady = !!draft.text.trim();
+  function renderReply(reply: Post): React.ReactNode {
+    const person = byId.get(reply.user_id);
+    const children = orderedReplies(reply.id);
+    return (
+      <li key={reply.id} className="relative min-w-0 before:absolute before:-left-4 before:top-[17px] before:w-4 before:border-t before:border-line">
+        <article className="flex min-w-0 gap-3">
+          <Avatar person={person ?? { name: '?', colour: me.colour }} size={34} />
+          <div className="min-w-0 flex-1">
+            <p className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+              <span className="title-case text-body font-semibold">{person?.name ?? 'Someone'}</span>
+              <time className="tabular text-sub text-ink-2">{relativeCommentTime(reply.created_at, now)}</time>
+            </p>
+            <p className="mt-1 whitespace-pre-wrap break-words text-body">{reply.body}</p>
+            <div className="mt-1 flex h-9 items-center justify-between">
+              <button type="button" onClick={() => startReply(reply)} className="inline-flex h-9 items-center gap-1.5 text-sub font-medium text-ink-2 hover:text-tint">
+                <MessageCircle className="size-4" /> Reply
+              </button>
+              {reply.user_id === me.id && (
+                <button type="button" aria-label="Delete reply" onClick={() => remove(reply.id)} className="grid size-9 place-items-center rounded-full text-ink-2 hover:bg-fill">
+                  <Trash2 className="size-4" />
+                </button>
+              )}
+            </div>
+            {children.length > 0 && (
+              <ul className="relative ml-4 mt-2 space-y-4 border-l border-line pl-4">
+                {children.map(renderReply)}
+              </ul>
+            )}
+          </div>
+        </article>
+      </li>
+    );
+  }
+
   return (
     <Sheet
       open={!!post}
       onOpenChange={(o) => !o && onClose()}
-      title={replies.length ? `${replies.length} ${replies.length === 1 ? 'reply' : 'replies'}` : 'Replies'}
+      title="Comments"
+      className="w-full md:w-[min(92vw,760px)]"
       left={(
         <Button variant="plain" size="bare" onClick={onClose}>
           Close
         </Button>
       )}
-      right={
-        <Button type="submit" form={formId} variant="plain" size="bare" className="font-semibold" disabled={!replyReady || busy}>
-          Send
-        </Button>
-      }
     >
       {shown && (
         <div className="pb-3">
-          <div className="flex gap-3 border-b border-line pb-3">
-            <Avatar person={author ?? { name: '?', colour: me.colour }} size={34} />
-            <div className="min-w-0 flex-1">
-              <p className="flex items-baseline gap-2">
-                <span className="title-case text-body font-semibold">@{author ? mentionHandle(author) : 'someone'}</span>
-                <time className="tabular text-cap text-ink-2">{relativeCommentTime(shown.created_at, now)}</time>
-              </p>
-              <KindLine post={shown} byId={byId} me={me} />
-              <p className="mt-1 whitespace-pre-wrap break-words text-body">{shown.body}</p>
-              <button type="button" onClick={() => startReply(shown)} className="mt-1 h-8 text-sub font-semibold text-ink-2 hover:text-tint">Reply</button>
-            </div>
-          </div>
-          <ul className="space-y-3 py-3">
-            {replies.length === 0 && <li className="text-sub text-ink-2">No replies yet.</li>}
-            {replies.map((r) => {
-              const who = byId.get(r.user_id);
-              const target = commentsById.get(r.reply_to_id ?? post?.id ?? '');
-              const targetAuthor = target ? byId.get(target.user_id) : undefined;
-              return (
-                <li key={r.id} className="grid grid-cols-[28px_minmax(0,1fr)] items-start gap-2.5">
-                  <Avatar person={who ?? { name: '?', colour: me.colour }} size={28} />
-                  <div className="min-w-0">
-                    <div className="w-full min-w-0 rounded-[16px] bg-fill px-3 py-2">
-                      <p className="flex items-baseline gap-2">
-                        <span className="title-case truncate text-sub font-semibold">@{who ? mentionHandle(who) : 'someone'}</span>
-                        <time className="tabular shrink-0 text-cap text-ink-2">{relativeCommentTime(r.created_at, now)}</time>
-                      </p>
-                      {targetAuthor && <p className="mt-0.5 text-cap text-ink-2">Replying to @{mentionHandle(targetAuthor)}</p>}
-                      <p className="whitespace-pre-wrap break-words text-body">{r.body}</p>
-                    </div>
-                    <div className="flex h-8 items-center justify-between px-2">
-                      <button type="button" onClick={() => startReply(r)} className="text-sub font-semibold text-ink-2 hover:text-tint">Reply</button>
-                      {r.user_id === me.id && (
-                        <button type="button" aria-label="Delete reply" onClick={() => remove(r.id)} className="grid size-8 place-items-center rounded-full text-ink-2 hover:bg-fill">
-                          <Trash2 className="size-4" />
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-          <div ref={end} />
           <form
             id={formId}
-            className="sticky bottom-0 z-10 -mx-4 flex items-end gap-2 border-t border-line/70 bg-glass px-4 pt-2 pb-3 backdrop-blur-xl"
+            className="relative mb-5 rounded-[20px] bg-fill p-3"
             onSubmit={(e) => {
               e.preventDefault();
               send();
             }}
           >
-            {targetPerson && <span className="sr-only">Replying to @{mentionHandle(targetPerson)}</span>}
             <Textarea
               ref={composer}
               value={draft.text}
-              rows={1}
+              rows={2}
               maxLength={500}
               onChange={(e) => changeDraft({ ...draft, text: e.target.value })}
               onKeyDown={(e) => {
@@ -800,15 +800,55 @@ function ThreadSheet({
                   e.currentTarget.form?.requestSubmit();
                 }
               }}
-              placeholder={targetPerson ? `Reply to @${mentionHandle(targetPerson)}` : 'Add a comment'}
-              aria-label="Reply"
+              placeholder={targetPerson ? `Reply to @${mentionHandle(targetPerson)}` : 'Add a comment...'}
+              aria-label="Add a comment"
               enterKeyHint="send"
-              className="min-h-11 max-h-28 resize-none overflow-y-auto rounded-[22px] py-2.5 leading-5"
+              className="min-h-24 max-h-40 border-0 bg-transparent px-2 pt-1 pb-12 focus:ring-0"
             />
-            <Button type="submit" variant="tint" size="icon" aria-label="Send" disabled={!replyReady || busy}>
-              <Send />
-            </Button>
+            <div className="absolute right-3 bottom-3 left-5 flex items-center justify-between gap-3">
+              <span className="min-w-0 truncate text-sub text-ink-2">
+                {targetPerson ? `Replying to @${mentionHandle(targetPerson)}` : ''}
+              </span>
+              <Button type="submit" variant="tint" size="md" disabled={!replyReady || busy}>
+                <Send /> Send
+              </Button>
+            </div>
           </form>
+
+          <div className="border-t border-line pt-4">
+            <div className="mb-5 flex items-center justify-between gap-3">
+              <h2 className="text-head font-semibold text-ink">Comments <span className="ml-1.5 rounded-full bg-tint-fill px-2 py-0.5 text-sub text-tint-ink">{replies.length + 1}</span></h2>
+              <button type="button" onClick={() => setNewestFirst((value) => !value)} className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-2 text-sub font-medium text-ink-2 hover:bg-fill hover:text-ink" aria-label="Change comment order">
+                <ArrowDownUp className="size-4" /> {newestFirst ? 'Most recent' : 'Oldest first'} <ChevronDown className="size-4" />
+              </button>
+            </div>
+
+            <ul className="space-y-5">
+              <li className="min-w-0">
+                <article className="flex min-w-0 gap-3">
+                  <Avatar person={author ?? { name: '?', colour: me.colour }} size={38} />
+                  <div className="min-w-0 flex-1">
+                    <p className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                      <span className="title-case text-body font-semibold">{author?.name ?? 'Someone'}</span>
+                      <time className="tabular text-sub text-ink-2">{relativeCommentTime(shown.created_at, now)}</time>
+                    </p>
+                    <KindLine post={shown} byId={byId} me={me} />
+                    <p className="mt-1 whitespace-pre-wrap break-words text-body">{shown.body}</p>
+                    <button type="button" onClick={() => startReply(shown)} className="mt-1 inline-flex h-9 items-center gap-1.5 text-sub font-medium text-ink-2 hover:text-tint">
+                      <MessageCircle className="size-4" /> Reply
+                    </button>
+                  </div>
+                </article>
+                {orderedReplies(shown.id).length > 0 && (
+                  <ul className="relative ml-[19px] mt-1 space-y-4 border-l border-line pl-4">
+                    {orderedReplies(shown.id).map(renderReply)}
+                  </ul>
+                )}
+              </li>
+            </ul>
+            {replies.length === 0 && <p className="mt-2 pl-[50px] text-sub text-ink-2">No replies yet.</p>}
+            <div ref={end} />
+          </div>
         </div>
       )}
     </Sheet>
