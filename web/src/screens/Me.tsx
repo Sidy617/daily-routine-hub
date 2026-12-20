@@ -5,7 +5,7 @@ import { VAPID_PUBLIC_KEY } from '@/lib/config';
 import { clearMyPhoto, db, getBlocks, importDays, removeTaskReminderSubscription, saveRoutine, saveTaskReminderSubscription, sendTaskReminderTest, setMyPhoto, setTeamSharing, syncTaskReminderTimezone, updateProfile } from '@/lib/api';
 import { CHARACTERS, CHARACTER_NAMES, TONES, TONE_SWATCHES, avatarKey, avatarUrl, splitKey, squarePhoto } from '@/lib/avatars';
 import { PERSON_COLOURS, TILE } from '@/lib/colours';
-import { QUARTER_HOURS, hm, todayISO } from '@/lib/dates';
+import { hm, todayISO } from '@/lib/dates';
 import { useLoad } from '@/lib/hooks';
 import { readOldDays, readOldWeekGoals } from '@/lib/importOld';
 import { minutesOf } from '@/lib/now';
@@ -17,7 +17,7 @@ import { Brand } from '@/components/Brand';
 import { Group, Row } from '@/components/List';
 import { Screen, stagger } from '@/components/Screen';
 import { Button } from '@/components/ui/button';
-import { Input, Label, Select, Textarea } from '@/components/ui/field';
+import { Input, Label, Textarea } from '@/components/ui/field';
 import { Sheet } from '@/components/ui/sheet';
 import { Slider } from '@/components/ui/slider';
 import { Switch } from '@/components/ui/switch';
@@ -744,11 +744,11 @@ function DaySheet({ open, onOpenChange, me, blocks, onSaved }: { open: boolean; 
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <Label htmlFor="block-from">From</Label>
-                <TimeSelect id="block-from" value={b.starts} onChange={(v) => edit(editing!, { starts: v })} />
+                <TimePicker id="block-from" value={b.starts} onChange={(v) => edit(editing!, { starts: v })} />
               </div>
               <div>
                 <Label htmlFor="block-to">To</Label>
-                <TimeSelect id="block-to" value={b.ends} onChange={(v) => edit(editing!, { ends: v })} />
+                <TimePicker id="block-to" value={b.ends} onChange={(v) => edit(editing!, { ends: v })} />
               </div>
             </div>
             <div>
@@ -781,16 +781,15 @@ function DaySheet({ open, onOpenChange, me, blocks, onSaved }: { open: boolean; 
   );
 }
 
-function TimeSelect({ id, value, onChange }: { id: string; value: string; onChange: (v: string) => void }) {
-  const options = QUARTER_HOURS.includes(value) ? QUARTER_HOURS : [value, ...QUARTER_HOURS];
+function TimePicker({ id, value, onChange }: { id: string; value: string; onChange: (v: string) => void }) {
   return (
-    <Select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
-      {options.map((t) => (
-        <option key={t} value={t}>
-          {t}
-        </option>
-      ))}
-      {!options.includes('23:59') && <option value="23:59">23:59</option>}
-    </Select>
+    <Input
+      id={id}
+      type="time"
+      step={60}
+      value={value.slice(0, 5)}
+      onChange={(event) => onChange(event.target.value)}
+      className="tabular"
+    />
   );
 }
