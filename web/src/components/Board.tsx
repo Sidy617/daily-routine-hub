@@ -770,7 +770,10 @@ function ThreadSheet({
     const person = byId.get(reply.user_id);
     const children = orderedReplies(reply.id);
     return (
-      <li key={reply.id} className="relative min-w-0 before:absolute before:-left-[18px] before:top-0 before:h-[18px] before:w-[18px] before:rounded-bl-xl before:border-b-2 before:border-l-2 before:border-tint/70">
+      <li key={reply.id} className={cn(
+        'relative min-w-0 before:absolute before:-left-[18px] before:top-[17px] before:w-[18px] before:border-t-2 before:border-tint/70',
+        children.length > 0 && 'after:pointer-events-none after:absolute after:left-[17px] after:top-[17px] after:bottom-0 after:border-l-2 after:border-tint/70',
+      )}>
         <article className="flex min-w-0 gap-3">
           <Avatar person={person ?? { name: '?', colour: me.colour }} size={34} className="z-10" />
           <div className="relative z-10 min-w-0 flex-1">
@@ -790,13 +793,13 @@ function ThreadSheet({
                 </button>
               )}
             </div>
-            {children.length > 0 && (
-              <ul className="relative ml-4 mt-2 space-y-4 border-l-2 border-tint/70 pl-4">
-                {children.map(renderReply)}
-              </ul>
-            )}
           </div>
         </article>
+        {children.length > 0 && (
+          <ul className="relative ml-[17px] mt-2 space-y-4 pl-[18px]">
+            {children.map(renderReply)}
+          </ul>
+        )}
       </li>
     );
   }
@@ -859,8 +862,8 @@ function ThreadSheet({
             </div>
 
             <ul className="space-y-5">
-              <li className="min-w-0">
-                <article className={cn('relative flex min-w-0 gap-3', rootReplies.length > 0 && 'before:pointer-events-none before:absolute before:left-[18px] before:top-[19px] before:bottom-0 before:z-0 before:border-l-2 before:border-tint/70')}>
+              <li className={cn('relative min-w-0', rootReplies.length > 0 && 'before:pointer-events-none before:absolute before:left-[18px] before:top-[19px] before:bottom-0 before:border-l-2 before:border-tint/70')}>
+                <article className="relative z-10 flex min-w-0 gap-3">
                   <Avatar person={author ?? { name: '?', colour: me.colour }} size={38} className="z-10" />
                   <div className="relative z-10 min-w-0 flex-1">
                     <p className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
@@ -878,7 +881,7 @@ function ThreadSheet({
                   </div>
                 </article>
                 {rootReplies.length > 0 && (
-                  <ul className="relative ml-[18px] space-y-4 border-l-2 border-tint/70 pl-4">
+                  <ul className="relative ml-[19px] space-y-4 pl-[18px]">
                     {rootReplies.map(renderReply)}
                   </ul>
                 )}
