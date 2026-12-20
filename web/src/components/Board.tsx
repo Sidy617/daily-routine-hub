@@ -211,9 +211,11 @@ export function Board({ me, team, people, here, openPostId }: { me: Profile; tea
       <ThreadSheet
         post={thread}
         replies={thread ? feed.replies.get(thread.id) ?? [] : []}
+        reactions={data.reactions}
         me={me}
         byId={byId}
         onClose={() => setThreadId(null)}
+        onReact={(post, mine) => toggleReaction(post, 'clap', mine)}
         onAdded={(p) => patch((d) => ({ ...d, posts: [p, ...d.posts] }))}
         onDeleted={(id) => patch((d) => ({ ...d, posts: d.posts.filter((x) => x.id !== id) }))}
       />
@@ -615,17 +617,21 @@ export function PostSheet({
 function ThreadSheet({
   post,
   replies,
+  reactions,
   me,
   byId,
   onClose,
+  onReact,
   onAdded,
   onDeleted,
 }: {
   post: Post | null;
   replies: Post[];
+  reactions: Reaction[];
   me: Profile;
   byId: Map<string, Profile>;
   onClose: () => void;
+  onReact: (post: Post, mine: boolean) => void;
   onAdded: (p: Post) => void;
   onDeleted: (id: string) => void;
 }) {
@@ -732,11 +738,27 @@ function ThreadSheet({
 
   const author = shown ? byId.get(shown.user_id) : undefined;
   const replyReady = !!draft.text.trim();
+  function likeButton(comment: Post) {
+    const like = tally(reactions, comment.id, me.id).clap;
+    return (
+      <button
+        type="button"
+        aria-label={`${like.mine ? 'Unlike' : 'Like'} ${comment.kind === 'reply' ? 'reply' : 'comment'}, ${like.count} likes`}
+        aria-pressed={like.mine}
+        onClick={() => onReact(comment, like.mine)}
+        className={cn('inline-flex h-9 items-center gap-1.5 text-sub font-medium transition-colors', like.mine ? 'text-tint' : 'text-ink-2 hover:text-tint')}
+      >
+        <ThumbsUp className={cn('size-4', like.mine && 'fill-current')} />
+        <span className="tabular">{like.count}</span>
+      </button>
+    );
+  }
+
   function renderReply(reply: Post): React.ReactNode {
     const person = byId.get(reply.user_id);
     const children = orderedReplies(reply.id);
     return (
-      <li key={reply.id} className="relative min-w-0 before:absolute before:-left-4 before:top-[17px] before:w-4 before:border-t-2 before:border-ink-2/60">
+      <li key={reply.id} className="relative min-w-0 before:absolute before:-left-4 before:top-0 before:h-[18px] before:w-4 before:rounded-bl-xl before:border-b-2 before:border-l-2 before:border-tint/70">
         <article className="flex min-w-0 gap-3">
           <Avatar person={person ?? { name: '?', colour: me.colour }} size={34} />
           <div className="min-w-0 flex-1">
@@ -745,7 +767,8 @@ function ThreadSheet({
               <time className="tabular text-sub text-ink-2">{relativeCommentTime(reply.created_at, now)}</time>
             </p>
             <p className="mt-1 whitespace-pre-wrap break-words text-body">{reply.body}</p>
-            <div className="mt-1 flex h-9 items-center justify-between">
+            <div className="mt-1 flex h-9 items-center gap-4">
+              {likeButton(reply)}
               <button type="button" onClick={() => startReply(reply)} className="inline-flex h-9 items-center gap-1.5 text-sub font-medium text-ink-2 hover:text-tint">
                 <MessageCircle className="size-4" /> Reply
               </button>
@@ -756,7 +779,7 @@ function ThreadSheet({
               )}
             </div>
             {children.length > 0 && (
-              <ul className="relative ml-4 mt-2 space-y-4 border-l-2 border-ink-2/60 pl-4">
+              <ul className="relative ml-4 mt-2 space-y-4 border-l-2 border-tint/70 pl-4">
                 {children.map(renderReply)}
               </ul>
             )}
@@ -834,13 +857,16 @@ function ThreadSheet({
                     </p>
                     <KindLine post={shown} byId={byId} me={me} />
                     <p className="mt-1 whitespace-pre-wrap break-words text-body">{shown.body}</p>
-                    <button type="button" onClick={() => startReply(shown)} className="mt-1 inline-flex h-9 items-center gap-1.5 text-sub font-medium text-ink-2 hover:text-tint">
+                    <div className="mt-1 flex h-9 items-center gap-4">
+                      {likeButton(shown)}
+                      <button type="button" onClick={() => startReply(shown)} className="inline-flex h-9 items-center gap-1.5 text-sub font-medium text-ink-2 hover:text-tint">
                       <MessageCircle className="size-4" /> Reply
-                    </button>
+                      </button>
+                    </div>
                   </div>
                 </article>
                 {orderedReplies(shown.id).length > 0 && (
-                  <ul className="relative ml-[19px] mt-1 space-y-4 border-l-2 border-ink-2/60 pl-4">
+                  <ul className="relative ml-[19px] mt-1 space-y-4 border-l-2 border-tint/70 pl-4">
                     {orderedReplies(shown.id).map(renderReply)}
                   </ul>
                 )}
