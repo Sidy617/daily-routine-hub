@@ -771,8 +771,8 @@ function ThreadSheet({
     const children = orderedReplies(reply.id);
     return (
       <li key={reply.id} className={cn(
-        'relative min-w-0 before:absolute before:-left-[18px] before:top-[17px] before:w-[18px] before:border-t-2 before:border-tint/70',
-        children.length > 0 && 'after:pointer-events-none after:absolute after:left-[17px] after:top-[17px] after:bottom-0 after:border-l-2 after:border-tint/70',
+        'relative min-w-0 before:absolute before:-left-[18px] before:top-0 before:h-[18px] before:w-[18px] before:rounded-bl-[18px] before:border-b-2 before:border-l-2 before:border-tint',
+        children.length > 0 && 'after:pointer-events-none after:absolute after:left-[17px] after:top-[17px] after:bottom-0 after:border-l-2 after:border-tint',
       )}>
         <article className="flex min-w-0 gap-3">
           <Avatar person={person ?? { name: '?', colour: me.colour }} size={34} className="z-10" />
@@ -862,7 +862,7 @@ function ThreadSheet({
             </div>
 
             <ul className="space-y-5">
-              <li className={cn('relative min-w-0', rootReplies.length > 0 && 'before:pointer-events-none before:absolute before:left-[18px] before:top-[19px] before:bottom-0 before:border-l-2 before:border-tint/70')}>
+              <li className={cn('relative min-w-0', rootReplies.length > 0 && 'before:pointer-events-none before:absolute before:left-[18px] before:top-[19px] before:bottom-0 before:border-l-2 before:border-tint')}>
                 <article className="relative z-10 flex min-w-0 gap-3">
                   <Avatar person={author ?? { name: '?', colour: me.colour }} size={38} className="z-10" />
                   <div className="relative z-10 min-w-0 flex-1">
@@ -881,7 +881,7 @@ function ThreadSheet({
                   </div>
                 </article>
                 {rootReplies.length > 0 && (
-                  <ul className="relative ml-[19px] space-y-4 pl-[18px]">
+                  <ul className="relative ml-[18px] space-y-4 pl-[18px]">
                     {rootReplies.map(renderReply)}
                   </ul>
                 )}
