@@ -3,8 +3,17 @@ export type ReminderTask = {
   status: 'todo' | 'half' | 'done';
 };
 
+export type ReminderMessageKey = 'up_next' | 'start_one' | 'block_count' | 'one_step';
+
+export type ReminderDeliveryHistory = {
+  messageKey: ReminderMessageKey;
+  createdAt: string;
+  sentAt: string | null;
+  rewardedAt: string | null;
+};
+
 export type TaskReminder = {
-  messageKey: string;
+  messageKey: ReminderMessageKey;
   title: string;
   body: string;
 };
@@ -15,10 +24,14 @@ type ReminderCopyInput = {
   blockId: string;
   blockName: string;
   tasks: ReminderTask[];
-  recentMessageKeys: string[];
+  recentDeliveries: ReminderDeliveryHistory[];
+  now?: string;
 };
 
-const MESSAGE_KEYS = ['up_next', 'start_one', 'block_count', 'one_step'] as const;
+const MESSAGE_KEYS: ReminderMessageKey[] = ['up_next', 'start_one', 'block_count', 'one_step'];
+const OUTCOME_WINDOW_MS = 2 * 60 * 60 * 1000;
+const NOVELTY_RECOVERY_MS = 14 * 24 * 60 * 60 * 1000;
+const NOVELTY_FLOOR = 0.35;
 
 function clip(value: string, maxLength: number): string {
   const text = value.replace(/\s+/g, ' ').trim();
@@ -34,18 +47,43 @@ function stableHash(value: string): number {
   return hash >>> 0;
 }
 
-function chooseMessageKey(input: ReminderCopyInput): (typeof MESSAGE_KEYS)[number] {
-  const recent = input.recentMessageKeys;
-  const unseen = MESSAGE_KEYS.filter((key) => !recent.includes(key));
-  if (unseen.length) {
-    const seed = `${input.userId}:${input.localDate}:${input.blockId}`;
-    return unseen[stableHash(seed) % unseen.length];
-  }
+function chooseMessageKey(input: ReminderCopyInput): ReminderMessageKey {
+  const now = Date.parse(input.now ?? new Date().toISOString());
+  const mature = input.recentDeliveries.filter((delivery) => {
+    if (!delivery.sentAt) return false;
+    const sentAt = Date.parse(delivery.sentAt);
+    return Number.isFinite(sentAt) && now - sentAt >= OUTCOME_WINDOW_MS;
+  });
+  const totalMature = mature.length;
 
-  // recentMessageKeys is ordered newest first, so choose the least recently used copy.
-  return MESSAGE_KEYS.reduce((oldest, candidate) =>
-    recent.lastIndexOf(candidate) > recent.lastIndexOf(oldest) ? candidate : oldest,
-  );
+  const scored = MESSAGE_KEYS.map((key) => {
+    const observed = mature.filter((delivery) => delivery.messageKey === key);
+    const wins = observed.filter((delivery) => delivery.rewardedAt !== null).length;
+    const count = observed.length;
+
+    // UCB balances observed completion rates with exploration for styles that
+    // have little data. New users naturally get an even, exploratory policy.
+    const estimatedRate = (wins + 1) / (count + 2);
+    const exploration = 0.55 * Math.sqrt(Math.log(totalMature + 2) / (count + 1));
+
+    // Recent repetition reduces a style's score, then its novelty recovers over
+    // two weeks. Legacy deliveries with no sent_at still count as seen.
+    const lastSeen = input.recentDeliveries
+      .filter((delivery) => delivery.messageKey === key)
+      .reduce((latest, delivery) => {
+        const timestamp = Date.parse(delivery.sentAt ?? delivery.createdAt);
+        return Number.isFinite(timestamp) ? Math.max(latest, timestamp) : latest;
+      }, Number.NEGATIVE_INFINITY);
+    const age = Number.isFinite(lastSeen) ? Math.max(0, now - lastSeen) : NOVELTY_RECOVERY_MS;
+    const novelty = NOVELTY_FLOOR + (1 - NOVELTY_FLOOR) * Math.min(1, age / NOVELTY_RECOVERY_MS);
+
+    return { key, score: (estimatedRate + exploration) * novelty };
+  });
+
+  const bestScore = Math.max(...scored.map(({ score }) => score));
+  const best = scored.filter(({ score }) => Math.abs(score - bestScore) < 1e-9);
+  const seed = `${input.userId}:${input.localDate}:${input.blockId}`;
+  return best[stableHash(seed) % best.length].key;
 }
 
 export function createTaskReminder(input: ReminderCopyInput): TaskReminder | null {
@@ -58,7 +96,7 @@ export function createTaskReminder(input: ReminderCopyInput): TaskReminder | nul
   const taskList = `${tasks.slice(0, 3).join(', ')}${tasks.length > 3 ? `, and ${tasks.length - 3} more` : ''}`;
   const firstTask = tasks[0];
   const messageKey = chooseMessageKey(input);
-  const copy: Record<(typeof MESSAGE_KEYS)[number], string> = {
+  const copy: Record<ReminderMessageKey, string> = {
     up_next: `Up next: ${taskList}.`,
     start_one: `Start with: ${firstTask}.`,
     block_count: `${tasks.length} unfinished ${tasks.length === 1 ? 'task' : 'tasks'} in this block. Begin with ${firstTask}.`,

@@ -1,5 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { createTaskReminder } from '../../../supabase/functions/_shared/task-reminder-copy';
+import { createTaskReminder, type ReminderDeliveryHistory, type ReminderMessageKey } from '../../../supabase/functions/_shared/task-reminder-copy';
+
+const now = '2026-12-20T12:00:00.000Z';
+const day = 24 * 60 * 60 * 1000;
+
+function delivery(
+  messageKey: ReminderMessageKey,
+  ageMs: number,
+  rewarded: boolean,
+): ReminderDeliveryHistory {
+  const sentAt = new Date(Date.parse(now) - ageMs).toISOString();
+  return {
+    messageKey,
+    createdAt: sentAt,
+    sentAt,
+    rewardedAt: rewarded ? new Date(Date.parse(sentAt) + 60 * 60 * 1000).toISOString() : null,
+  };
+}
 
 const input = (overrides: Partial<Parameters<typeof createTaskReminder>[0]> = {}) => ({
   userId: 'user-1',
@@ -7,7 +24,8 @@ const input = (overrides: Partial<Parameters<typeof createTaskReminder>[0]> = {}
   blockId: 'block-1',
   blockName: 'Morning planning',
   tasks: [{ text: 'Review the day plan', status: 'todo' as const }],
-  recentMessageKeys: [],
+  recentDeliveries: [],
+  now,
   ...overrides,
 });
 
@@ -34,25 +52,52 @@ describe('task reminder copy', () => {
     expect(reminder?.body).not.toMatch(/Archive old notes/);
   });
 
-  it('chooses a message that has not appeared recently when one is available', () => {
-    const reminder = createTaskReminder(input({
-      recentMessageKeys: ['up_next', 'start_one', 'block_count'],
-    }));
+  it('prefers a fresh style when the alternatives were all used recently', () => {
+    const recentDeliveries = [
+      delivery('up_next', day, false),
+      delivery('start_one', day, false),
+      delivery('block_count', day, false),
+    ];
+    const reminder = createTaskReminder(input({ recentDeliveries }));
 
     expect(reminder?.messageKey).toBe('one_step');
   });
 
-  it('falls back to the least recently used message when all styles appeared recently', () => {
-    const reminder = createTaskReminder(input({
-      recentMessageKeys: ['up_next', 'start_one', 'one_step', 'block_count'],
-    }));
+  it('adapts toward styles followed by task completion', () => {
+    const keys: ReminderMessageKey[] = ['up_next', 'start_one', 'block_count', 'one_step'];
+    const history: ReminderDeliveryHistory[] = [];
+    for (const key of keys) {
+      for (let index = 0; index < 30; index++) {
+        history.push(delivery(key, 20 * day, key === 'up_next' ? index < 26 : index < 3));
+      }
+    }
 
-    expect(reminder?.messageKey).toBe('block_count');
+    const reminder = createTaskReminder(input({ recentDeliveries: history }));
+    expect(reminder?.messageKey).toBe('up_next');
+  });
+
+  it('reduces a style again after it has been shown very recently', () => {
+    const keys: ReminderMessageKey[] = ['up_next', 'start_one', 'block_count', 'one_step'];
+    const history: ReminderDeliveryHistory[] = keys.flatMap((key) => [
+      delivery(key, 20 * day, true),
+      delivery(key, 20 * day, false),
+      delivery(key, 20 * day, true),
+      delivery(key, 20 * day, false),
+    ]);
+    history.push(delivery('up_next', 60 * 60 * 1000, false));
+
+    const reminder = createTaskReminder(input({ recentDeliveries: history }));
+    expect(reminder?.messageKey).not.toBe('up_next');
   });
 
   it('shows only three task names before reporting the remainder', () => {
+    const recentDeliveries = [
+      delivery('start_one', day, false),
+      delivery('block_count', day, false),
+      delivery('one_step', day, false),
+    ];
     const reminder = createTaskReminder(input({
-      recentMessageKeys: ['start_one', 'block_count', 'one_step'],
+      recentDeliveries,
       tasks: [
         { text: 'Task one', status: 'todo' },
         { text: 'Task two', status: 'todo' },
