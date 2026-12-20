@@ -12,4 +12,12 @@ export function defaultUsername(id: string, name: string): string {
   return `${base || 'member'}.${id.replace(/-/g, '').slice(0, 12)}`;
 }
 
-export const mentionHandle = (person: Pick<Profile, 'username'>) => person.username;
+/** A readable mention label; the stable database username stays private to the app. */
+export function mentionHandle(person: Pick<Profile, 'name'>): string {
+  return person.name
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9._]+/g, '.')
+    .replace(/^\.+|\.+$/g, '')
+    .slice(0, 30) || 'member';
+}

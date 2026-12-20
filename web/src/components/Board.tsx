@@ -666,7 +666,7 @@ function ThreadSheet({
 
   function startReply(target: Post) {
     const person = byId.get(target.user_id);
-    const handle = person ? mentionHandle(person) : `member-${target.user_id.replace(/-/g, '').slice(0, 8)}`;
+    const handle = person ? mentionHandle(person) : 'member';
     const rest = draft.text.replace(/^@\S+\s*/, '').trimStart();
     changeDraft({ text: `@${handle} ${rest}`, replyToId: target.id });
     window.requestAnimationFrame(() => composer.current?.focus());

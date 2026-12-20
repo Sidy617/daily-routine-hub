@@ -5,6 +5,7 @@ import { clock, toISO } from '@/lib/dates';
 import { haptic } from '@/lib/haptics';
 import { go, useLoad } from '@/lib/hooks';
 import { useLiveTables } from '@/lib/live';
+import { mentionHandle } from '@/lib/people';
 import type { AppNotification } from '@/lib/types';
 import { Avatar } from './Avatar';
 import { Button } from './ui/button';
@@ -21,7 +22,7 @@ function relativeTime(value: string) {
 }
 
 function titleFor(n: AppNotification) {
-  const name = n.actor?.username ? `@${n.actor.username}` : n.actor?.name || 'Someone';
+  const name = n.actor ? `@${mentionHandle(n.actor)}` : 'Someone';
   return n.kind === 'tag' ? `${name} tagged you` : `${name} replied to your comment`;
 }
 
