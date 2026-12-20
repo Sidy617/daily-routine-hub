@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Ellipsis, HandHeart, Lightbulb, MessageCircle, Pencil, Pin, PinOff, Plus, Reply, Send, Target, ThumbsUp, Trash2, X, Flame, BookOpen } from 'lucide-react';
 import { addPost, boardPins, boardPosts, boardReactions, deletePost, editPost, pinPost, react, unpinPost, unreact } from '@/lib/api';
@@ -132,7 +132,6 @@ export function Board({ me, team, people, here, openPostId }: { me: Profile; tea
 
   const row = (post: Post, pinned: boolean) => {
     const pin = data.pins.find((x) => x.post_id === post.id);
-    const replies = feed.replies.get(post.id) ?? [];
     return (
       <PostRow
         key={post.id}
@@ -142,7 +141,7 @@ export function Board({ me, team, people, here, openPostId }: { me: Profile; tea
         byId={byId}
         here={here.has(post.user_id) && post.user_id !== me.id}
         counts={tally(data.reactions, post.id, me.id)}
-        replies={replies}
+        replies={feed.replies.get(post.id)?.length ?? 0}
         pinned={pinned}
         canUnpin={!!pin && (pin.pinned_by === me.id || post.user_id === me.id)}
         onReact={(k, mine) => toggleReaction(post, k, mine)}
@@ -280,7 +279,7 @@ function PostRow({
   byId: Map<string, Profile>;
   here: boolean;
   counts: ReturnType<typeof tally>;
-  replies: Post[];
+  replies: number;
   pinned: boolean;
   canUnpin: boolean;
   onReact: (k: ReactionKind, mine: boolean) => void;
@@ -293,9 +292,6 @@ function PostRow({
   const mine = post.user_id === me.id;
   const name = author ? (mine ? 'You' : author.name) : 'Someone who left';
   const tagged = post.kind === 'cheer' ? [] : post.people;
-  const latestReply = replies.at(-1);
-  const latestAuthor = latestReply ? byId.get(latestReply.user_id) : undefined;
-  const latestName = latestReply ? (latestReply.user_id === me.id ? 'You' : latestAuthor?.name ?? 'Someone') : '';
   return (
     <motion.article
       layout="position"
@@ -395,18 +391,11 @@ function PostRow({
           <button
             type="button"
             onClick={onReply}
-            aria-label={latestReply ? `${replies.length} ${replies.length === 1 ? 'reply' : 'replies'}. Latest reply by ${latestName}: ${latestReply.body}` : 'Reply'}
-            className="inline-flex h-10 min-w-0 flex-1 items-center justify-start gap-1.5 overflow-hidden rounded-full px-2.5 text-left text-sub font-semibold text-ink-2 hover:bg-fill"
+            aria-label={replies ? `${replies} ${replies === 1 ? 'reply' : 'replies'}` : 'Reply'}
+            className="inline-flex h-10 min-w-10 items-center justify-center gap-1 rounded-full px-2.5 text-sub font-semibold text-ink-2 hover:bg-fill"
           >
-            <MessageCircle className="size-[1.0625rem] shrink-0" />
-            {latestReply ? (
-              <>
-                <span className="tabular shrink-0">{replies.length} {replies.length === 1 ? 'reply' : 'replies'}</span>
-                <span className="min-w-0 truncate font-normal">· {latestName}: {latestReply.body}</span>
-              </>
-            ) : (
-              <span>Reply</span>
-            )}
+            <MessageCircle className="size-[1.0625rem]" />
+            {replies > 0 && <span className="tabular">{replies}</span>}
           </button>
         </div>
       </div>
@@ -623,7 +612,6 @@ function ThreadSheet({
 }) {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
-  const formId = useId();
   const end = useRef<HTMLDivElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
   const last = useRef<Post | null>(null);
@@ -675,28 +663,14 @@ function ThreadSheet({
   }
 
   const author = shown ? byId.get(shown.user_id) : undefined;
-  const hasReply = !!text.trim();
   return (
     <Sheet
       open={!!post}
       onOpenChange={(o) => !o && onClose()}
-      title={replies.length ? `${replies.length} ${replies.length === 1 ? 'reply' : 'replies'}` : 'Replies'}
-      left={hasReply ? (
-        <Button variant="plain" size="bare" onClick={onClose}>
-          Close
-        </Button>
-      ) : undefined}
+      title="Replies"
       right={
-        <Button
-          type={hasReply ? 'submit' : 'button'}
-          form={formId}
-          variant="plain"
-          size="bare"
-          className="font-semibold"
-          disabled={hasReply && busy}
-          onClick={hasReply ? undefined : onClose}
-        >
-          {hasReply ? (busy ? 'Sending…' : 'Send') : 'Done'}
+        <Button variant="plain" size="bare" className="font-semibold" onClick={onClose}>
+          Done
         </Button>
       }
     >
@@ -705,7 +679,6 @@ function ThreadSheet({
           <div className="flex gap-3 border-b border-line pb-3">
             <Avatar person={author ?? { name: '?', colour: me.colour }} size={34} />
             <div className="min-w-0 flex-1">
-              <p className="label-case text-cap text-ink-2">Replying to this message</p>
               <p className="title-case text-body font-semibold">{shown.user_id === me.id ? 'You' : author?.name ?? 'Someone who left'}</p>
               <KindLine post={shown} byId={byId} me={me} />
               <p className="mt-1 whitespace-pre-wrap break-words text-body">{shown.body}</p>
@@ -736,7 +709,6 @@ function ThreadSheet({
           </ul>
           <div ref={end} />
           <form
-            id={formId}
             className="sticky bottom-0 z-10 -mx-4 flex items-end gap-2 border-t border-line/70 bg-glass px-4 pt-2 pb-3 backdrop-blur-xl"
             onSubmit={(e) => {
               e.preventDefault();
@@ -752,7 +724,7 @@ function ThreadSheet({
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                   e.preventDefault();
-                  e.currentTarget.form?.requestSubmit();
+                  send();
                 }
               }}
               placeholder="Reply"

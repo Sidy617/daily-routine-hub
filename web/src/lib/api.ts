@@ -304,23 +304,14 @@ export async function getNotifications(): Promise<AppNotification[]> {
       .select('id,recipient_id,actor_id,post_id,kind,created_at,read_at,actor:profiles!notifications_actor_id_fkey(id,name,colour,photo_url,avatar),post:posts(id,body,kind,parent_id)')
       .order('created_at', { ascending: false })
       .limit(50),
-  ) as unknown as (Omit<AppNotification, 'actor' | 'post' | 'parent'> & {
+  ) as unknown as (Omit<AppNotification, 'actor' | 'post'> & {
     actor: AppNotification['actor'] | AppNotification['actor'][];
     post: AppNotification['post'] | AppNotification['post'][];
   })[];
-  const notifications = rows.map((n) => ({
+  return rows.map((n) => ({
     ...n,
     actor: Array.isArray(n.actor) ? n.actor[0] ?? null : n.actor,
     post: Array.isArray(n.post) ? n.post[0] ?? null : n.post,
-  }));
-  const parentIds = [...new Set(notifications.flatMap((n) => n.kind === 'reply' && n.post?.parent_id ? [n.post.parent_id] : []))];
-  const parents = parentIds.length
-    ? must(await db.from('posts').select('id,body').in('id', parentIds)) as Pick<Post, 'id' | 'body'>[]
-    : [];
-  const parentById = new Map(parents.map((parent) => [parent.id, parent]));
-  return notifications.map((n) => ({
-    ...n,
-    parent: n.kind === 'reply' && n.post?.parent_id ? parentById.get(n.post.parent_id) ?? null : null,
   }));
 }
 

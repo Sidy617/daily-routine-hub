@@ -28,7 +28,6 @@ export interface AppNotification {
   read_at: string | null;
   actor: Pick<Profile, 'id' | 'name' | 'colour' | 'photo_url' | 'avatar'> | null;
   post: Pick<Post, 'id' | 'body' | 'kind' | 'parent_id'> | null;
-  parent: Pick<Post, 'id' | 'body'> | null;
 }
 
 export interface Team {
