@@ -715,7 +715,7 @@ function ThreadSheet({
   useEffect(() => {
     if (!composer.current) return;
     composer.current.style.height = '0px';
-    composer.current.style.height = `${Math.min(composer.current.scrollHeight, 112)}px`;
+    composer.current.style.height = `${Math.min(composer.current.scrollHeight, 240)}px`;
   }, [draft.text]);
 
   useEffect(() => {
@@ -828,7 +828,7 @@ function ThreadSheet({
         <div className="pb-3">
           <form
             id={formId}
-            className="relative mb-5 rounded-[20px] bg-fill p-3"
+            className="mb-5 flex flex-col gap-2 rounded-[20px] bg-fill p-3"
             onSubmit={(e) => {
               e.preventDefault();
               send();
@@ -849,10 +849,10 @@ function ThreadSheet({
               placeholder={targetPerson ? `Reply to @${mentionHandle(targetPerson)}` : 'Add a comment...'}
               aria-label="Add a comment"
               enterKeyHint="send"
-              className="min-h-24 max-h-40 border-0 bg-transparent px-2 pt-1 pb-12 focus:ring-0"
+              className="min-h-24 max-h-60 border-0 bg-transparent px-2 pt-1 pb-2 focus:ring-0"
             />
-            <div className="absolute right-3 bottom-3 left-5 flex items-center justify-between gap-3">
-              <span className="min-w-0 truncate text-sub text-ink-2">
+            <div className="flex min-h-10 items-center justify-between gap-3 px-2">
+              <span className="min-w-0 break-words text-sub text-ink-2">
                 {targetPerson ? `Replying to @${mentionHandle(targetPerson)}` : ''}
               </span>
               <Button type="submit" variant="tint" size="md" disabled={!replyReady || busy}>
