@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ALargeSmall, Archive, BellRing, Camera, Check as CheckIcon, ChevronLeft, History, ImageUp, LogOut, MessageCircle, Palette, Plus, Radio, Send, Sparkles, Trash2, Users } from 'lucide-react';
+import { ALargeSmall, Archive, Bell, BellRing, Camera, Check as CheckIcon, ChevronLeft, History, ImageUp, LogOut, MessageCircle, Palette, Plus, Radio, Send, Sparkles, Trash2, Users } from 'lucide-react';
 import { VAPID_PUBLIC_KEY } from '@/lib/config';
 import { clearMyPhoto, db, getBlocks, getPushNotificationPreferences, importDays, replacePushSubscription, saveRoutine, saveTaskReminderSubscription, saveTeamActivitySubscription, sendTaskReminderTest, setMyPhoto, setPushNotificationChannel, setTeamSharing, updateProfile } from '@/lib/api';
 import { CHARACTERS, CHARACTER_NAMES, TONES, TONE_SWATCHES, avatarKey, avatarUrl, splitKey, squarePhoto } from '@/lib/avatars';
@@ -227,6 +227,14 @@ export function Me({ me, team, onProfile, openDay }: { me: Profile; team: Team; 
 function PushNotificationRows({ userId }: { userId: string }) {
   return (
     <>
+      <Row
+        icon={<Bell />}
+        tile={TILE.blue}
+        label="Team notifications"
+        sub="Posts, replies and tags in the app"
+        value="On"
+        chevron={false}
+      />
       <TaskRemindersRow userId={userId} />
       <TeamActivityRow userId={userId} />
     </>
@@ -483,9 +491,9 @@ function TeamActivityRow({ userId }: { userId: string }) {
     <Row
       icon={<MessageCircle />}
       tile={TILE.green}
-      label="Team activity"
+      label="Team activity push"
       sub={detail}
-      below={<span className="text-sub text-ink-2">Adds a browser push for team posts, replies and tags. Bell notifications stay on.</span>}
+      below={<span className="text-sub text-ink-2">Optional alerts outside the app for posts, replies and tags. In-app notifications stay on.</span>}
       control={<Switch aria-label="Team activity browser notifications" checked={enabled} disabled={busy || refreshing || !supported} onCheckedChange={setTeamActivity} />}
     />
   );

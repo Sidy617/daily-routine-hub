@@ -114,16 +114,17 @@ Deno.serve(async (request) => {
       if (!claimed) continue;
 
       const actorName = row.actor_name || 'A teammate';
-      const title = row.kind === 'tag'
+      const activity = row.kind === 'tag'
         ? `${actorName} tagged you`
         : row.kind === 'reply'
           ? `${actorName} replied to your line`
           : `${actorName} posted to the Board`;
-      const body = row.post_body.replace(/\s+/g, ' ').trim().slice(0, 180) || 'Open the team Board to see the update.';
+      const excerpt = row.post_body.replace(/\s+/g, ' ').trim().slice(0, 140);
+      const body = excerpt ? `${activity}: ${excerpt}` : activity;
       const postId = row.kind === 'reply' && row.parent_id ? row.parent_id : row.post_id;
       try {
         await webpush.sendNotification(subscription.subscription, JSON.stringify({
-          title,
+          title: 'Simulation Routine',
           body,
           tag: `team-activity:${row.notification_id}`,
           url: `/#/team/board/${postId}`,
@@ -284,8 +285,8 @@ Deno.serve(async (request) => {
     if (!reminder) continue;
     try {
       await webpush.sendNotification(context.subscription.subscription, JSON.stringify({
-        title: `Next up: ${nextActivity.block.name}`,
-        body: reminder.body,
+        title: 'Simulation Routine',
+        body: `Next up: ${nextActivity.block.name}. ${reminder.body}`,
         tag: `task-reminder-update:${context.date}:${activityKey}`,
         url: `/#/day/${context.date}`,
       }), { TTL: 3600, urgency: 'normal' });
@@ -351,8 +352,8 @@ Deno.serve(async (request) => {
       }
 
       const payload = JSON.stringify({
-        title: reminder.title,
-        body: reminder.body,
+        title: 'Simulation Routine',
+        body: `${reminder.title}. ${reminder.body}`,
         tag: `task-reminder:${context.date}:${block.id}`,
         url: `/#/day/${context.date}`,
       });

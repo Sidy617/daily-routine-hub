@@ -4,10 +4,10 @@ self.addEventListener('push', (event) => {
   try {
     message = event.data ? event.data.json() : {};
   } catch {
-    message = { title: 'Task reminder', body: event.data?.text() ?? '' };
+    message = { title: 'Simulation Routine', body: event.data?.text() ?? '' };
   }
 
-  event.waitUntil(self.registration.showNotification(message.title || 'Task reminder', {
+  event.waitUntil(self.registration.showNotification(message.title || 'Simulation Routine', {
     body: message.body || 'It is time to start your next block.',
     icon: '/icon.svg',
     badge: '/icon.svg',

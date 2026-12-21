@@ -57,7 +57,7 @@ export function Sheet({
             )}
           >
             {head(Dialog.Title, Dialog.Description)}
-            <div className="overflow-y-auto px-4 pt-2 pb-5">{children}</div>
+            <div className="min-w-0 overflow-y-auto px-4 pt-2 pb-5">{children}</div>
           </Dialog.Content>
         </Dialog.Portal>
       </Dialog.Root>
@@ -71,7 +71,7 @@ export function Sheet({
         <Drawer.Content className={cn('glass-strong fixed inset-x-0 bottom-0 z-50 flex max-h-[92dvh] flex-col rounded-t-[28px] outline-none', className)}>
           <div aria-hidden className="mx-auto mt-2 h-[0.3125rem] w-9 shrink-0 rounded-full bg-ink-3/60" />
           {head(Drawer.Title, Drawer.Description)}
-          <div className="safe-bottom overflow-y-auto px-4 pt-2">{children}</div>
+          <div className="safe-bottom min-w-0 overflow-y-auto px-4 pt-2">{children}</div>
         </Drawer.Content>
       </Drawer.Portal>
     </Drawer.Root>
