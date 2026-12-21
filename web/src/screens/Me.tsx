@@ -9,6 +9,7 @@ import { QUARTER_HOURS, hm, todayISO } from '@/lib/dates';
 import { useLoad } from '@/lib/hooks';
 import { readOldDays, readOldWeekGoals } from '@/lib/importOld';
 import { minutesOf } from '@/lib/now';
+import { mentionHandle } from '@/lib/people';
 import type { Block, Profile, Team } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { APP_SIZES, THEMES, applyAppSize, applyTheme, savedAppSize, themeForPreference } from '@/themes';
@@ -87,6 +88,7 @@ export function Me({ me, team, onProfile, openDay }: { me: Profile; team: Team; 
               onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
               className="title-case w-full rounded-lg bg-transparent text-center font-display text-title font-bold outline-none focus:bg-fill"
             />
+            <p className="text-cap text-ink-2">@{mentionHandle(me)}</p>
             <input
               value={focus}
               maxLength={40}
@@ -251,8 +253,10 @@ function TaskRemindersRow({ userId }: { userId: string }) {
     };
     void (async () => {
       try {
-        const registration = await navigator.serviceWorker.getRegistration();
-        if (!registration || !live) return;
+        const installed = await navigator.serviceWorker.getRegistration();
+        if (!installed || !live) return;
+        const registration = await navigator.serviceWorker.ready;
+        if (!live) return;
         const existing = await registration.pushManager.getSubscription();
         if (!existing || !live) return;
         setPermission(Notification.permission);
@@ -293,7 +297,9 @@ function TaskRemindersRow({ userId }: { userId: string }) {
       setPermission(nextPermission);
       if (nextPermission !== 'granted') throw new Error(nextPermission === 'denied' ? 'Allow notifications in your browser settings, then try again.' : 'Notification permission was not granted.');
 
-      const registration = await navigator.serviceWorker.register('/service-worker.js');
+      await navigator.serviceWorker.register('/service-worker.js');
+      // First registration can still be installing; PushManager needs the active worker.
+      const registration = await navigator.serviceWorker.ready;
       const existing = await registration.pushManager.getSubscription();
       const subscription = existing && usesCurrentVapidKey(existing)
         ? existing
@@ -396,8 +402,10 @@ function TeamActivityRow({ userId }: { userId: string }) {
     const setRefreshState = (value: boolean) => { if (live) setRefreshing(value); };
     void (async () => {
       try {
-        const registration = await navigator.serviceWorker.getRegistration();
-        if (!registration || !live) return;
+        const installed = await navigator.serviceWorker.getRegistration();
+        if (!installed || !live) return;
+        const registration = await navigator.serviceWorker.ready;
+        if (!live) return;
         const existing = await registration.pushManager.getSubscription();
         if (!existing || !live) return;
         setPermission(Notification.permission);
@@ -436,7 +444,9 @@ function TeamActivityRow({ userId }: { userId: string }) {
       setPermission(nextPermission);
       if (nextPermission !== 'granted') throw new Error(nextPermission === 'denied' ? 'Allow notifications in your browser settings, then try again.' : 'Notification permission was not granted.');
 
-      const registration = await navigator.serviceWorker.register('/service-worker.js');
+      await navigator.serviceWorker.register('/service-worker.js');
+      const registration = await navigator.serviceWorker.ready;
+      if (!registration.active) throw new Error('The notification service is still starting. Wait a moment and try again.');
       let subscription = await registration.pushManager.getSubscription();
       if (subscription && !usesCurrentVapidKey(subscription)) {
         subscription = await refreshPushSubscription(registration, userId, subscription, setRefreshing);
@@ -515,8 +525,10 @@ async function refreshPushSubscription(
   }
   setRefreshing(true);
   const refresh = (async () => {
+    const readyRegistration = registration.active ? registration : await navigator.serviceWorker.ready;
+    if (!readyRegistration.active) throw new Error('The notification service is still starting. Wait a moment and try again.');
     if (previous) await previous.unsubscribe();
-    const subscription = await registration.pushManager.subscribe({
+    const subscription = await readyRegistration.pushManager.subscribe({
       userVisibleOnly: true,
       applicationServerKey: decodeBase64Url(VAPID_PUBLIC_KEY),
     });
@@ -908,11 +920,9 @@ function DaySheet({ open, onOpenChange, me, blocks, onSaved }: { open: boolean; 
 function TimeSelect({ id, value, onChange }: { id: string; value: string; onChange: (v: string) => void }) {
   const options = QUARTER_HOURS.includes(value) ? QUARTER_HOURS : [value, ...QUARTER_HOURS];
   return (
-    <Select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
-      {options.map((t) => (
-        <option key={t} value={t}>
-          {t}
-        </option>
+    <Select id={id} value={value} onChange={(event) => onChange(event.target.value)}>
+      {options.map((time) => (
+        <option key={time} value={time}>{time}</option>
       ))}
       {!options.includes('23:59') && <option value="23:59">23:59</option>}
     </Select>

@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import { SUPABASE_KEY, SUPABASE_URL } from './config';
 import type { AppNotification, Block, BlockTotal, Day, DayBlock, DayTotal, FullDay, Pin, Post, PostKind, Profile, Reaction, ReactionKind, Status, Task, Team } from './types';
 import type { ImportedDay } from './importOld';
+import { defaultUsername } from './people';
 import { planIsEmpty, planRoutineChange } from './routine';
 
 export const db = createClient(SUPABASE_URL, SUPABASE_KEY, {
@@ -13,10 +14,19 @@ function must<T>(res: { data: T | null; error: { message: string } | null }): T 
   return res.data as T;
 }
 
+function isMissingColumn(error: { code?: string | null; message?: string | null }, column: string): boolean {
+  const message = error.message ?? '';
+  return (error.code === '42703' || error.code === 'PGRST204' || /schema cache/i.test(message)) && message.includes(column);
+}
+
 // People and teams -------------------------------------------------------
 
 export async function getProfile(id: string): Promise<Profile | null> {
-  return must(await db.from('profiles').select('id,name,colour,theme,share_progress,photo_url,avatar,focus,show_here').eq('id', id).maybeSingle());
+  const current = await db.from('profiles').select('id,name,username,colour,theme,share_progress,photo_url,avatar,focus,show_here').eq('id', id).maybeSingle();
+  if (!current.error) return current.data as Profile | null;
+  if (!isMissingColumn(current.error, 'username')) throw new Error(current.error.message);
+  const legacy = must(await db.from('profiles').select('id,name,colour,theme,share_progress,photo_url,avatar,focus,show_here').eq('id', id).maybeSingle()) as Omit<Profile, 'username'> | null;
+  return legacy ? { ...legacy, username: defaultUsername(legacy.id, legacy.name) } : null;
 }
 
 export async function updateProfile(id: string, patch: Partial<Omit<Profile, 'id'>>) {
@@ -29,10 +39,17 @@ export async function myTeam(preferredTeamId?: string): Promise<Team | null> {
 }
 
 export async function teamPeople(teamId: string): Promise<Profile[]> {
-  const rows = must(
-    await db.from('team_members').select('role,share_progress,profiles(id,name,colour,theme,photo_url,avatar,focus,show_here)').eq('team_id', teamId).order('joined_at'),
-  ) as unknown as { role: 'owner' | 'member'; share_progress: boolean; profiles: Omit<Profile, 'share_progress'> | null }[];
-  return rows.flatMap((r) => (r.profiles ? [{ ...r.profiles, share_progress: r.share_progress, team_role: r.role }] : []));
+  const current = await db.from('team_members').select('role,share_progress,profiles(id,name,username,colour,theme,photo_url,avatar,focus,show_here)').eq('team_id', teamId).order('joined_at');
+  const rows = current.error && isMissingColumn(current.error, 'username')
+    ? must(await db.from('team_members').select('role,share_progress,profiles(id,name,colour,theme,photo_url,avatar,focus,show_here)').eq('team_id', teamId).order('joined_at'))
+    : must(current);
+  return (rows as unknown as { role: 'owner' | 'member'; share_progress: boolean; profiles: (Omit<Profile, 'share_progress' | 'username'> & { username?: string }) | null }[])
+    .flatMap((r) => r.profiles ? [{
+      ...r.profiles,
+      username: r.profiles.username ?? defaultUsername(r.profiles.id, r.profiles.name),
+      share_progress: r.share_progress,
+      team_role: r.role,
+    }] : []);
 }
 
 export async function joinTeam(code: string): Promise<{ teamId: string; teamName: string; alreadyMember: boolean }> {
@@ -239,9 +256,11 @@ export async function saveMonthGoals(userId: string, monthStart: string, goals: 
 
 /** The team's latest lines and replies, newest first. */
 export async function boardPosts(teamId: string): Promise<Post[]> {
-  return must(
-    await db.from('posts').select('id,team_id,user_id,date,kind,body,parent_id,people,topics,created_at,edited_at').eq('team_id', teamId).order('created_at', { ascending: false }).limit(300),
-  );
+  const current = await db.from('posts').select('id,team_id,user_id,date,kind,body,parent_id,reply_to_id,people,topics,created_at,edited_at').eq('team_id', teamId).order('created_at', { ascending: false }).limit(300);
+  if (!current.error) return current.data as Post[];
+  if (!isMissingColumn(current.error, 'reply_to_id')) throw new Error(current.error.message);
+  const legacy = must(await db.from('posts').select('id,team_id,user_id,date,kind,body,parent_id,people,topics,created_at,edited_at').eq('team_id', teamId).order('created_at', { ascending: false }).limit(300)) as Omit<Post, 'reply_to_id'>[];
+  return legacy.map((post) => ({ ...post, reply_to_id: post.kind === 'reply' ? post.parent_id : null }));
 }
 
 export async function boardPins(teamId: string): Promise<Pin[]> {
@@ -267,8 +286,13 @@ export async function linesOn(userId: string, date: string): Promise<Post[]> {
   );
 }
 
-export async function addPost(p: { team_id: string; date: string; kind: PostKind; body: string; parent_id?: string | null; people?: string[]; topics?: string[] }): Promise<Post> {
-  return must(await db.from('posts').insert(p).select('*').single());
+export async function addPost(p: { team_id: string; date: string; kind: PostKind; body: string; parent_id?: string | null; reply_to_id?: string | null; people?: string[]; topics?: string[] }): Promise<Post> {
+  const current = await db.from('posts').insert(p).select('*').single();
+  if (!current.error) return current.data as Post;
+  if (!p.reply_to_id || !isMissingColumn(current.error, 'reply_to_id')) throw new Error(current.error.message);
+  const { reply_to_id, ...legacyPayload } = p;
+  const legacy = must(await db.from('posts').insert(legacyPayload).select('*').single()) as Post;
+  return { ...legacy, reply_to_id };
 }
 
 export async function editPost(id: string, patch: Pick<Post, 'body' | 'people' | 'topics'>): Promise<Post> {
@@ -287,8 +311,11 @@ export async function unpinPost(postId: string) {
   must(await db.from('post_pins').delete().eq('post_id', postId));
 }
 
-export async function react(postId: string, kind: ReactionKind) {
-  must(await db.from('post_reactions').insert({ post_id: postId, kind }));
+export async function react(postId: string, userId: string, kind: ReactionKind) {
+  must(await db.from('post_reactions').upsert(
+    { post_id: postId, user_id: userId, kind },
+    { onConflict: 'post_id,user_id,kind', ignoreDuplicates: true },
+  ));
 }
 
 export async function unreact(postId: string, userId: string, kind: ReactionKind) {
@@ -298,21 +325,32 @@ export async function unreact(postId: string, userId: string, kind: ReactionKind
 // Notifications ------------------------------------------------------------
 
 export async function getNotifications(): Promise<AppNotification[]> {
-  const rows = must(
-    await db
+  const current = await db
+    .from('notifications')
+    .select('id,recipient_id,actor_id,post_id,kind,created_at,read_at,actor:profiles!notifications_actor_id_fkey(id,name,username,colour,photo_url,avatar),post:posts(id,body,kind,parent_id,reply_to_id)')
+    .order('created_at', { ascending: false })
+    .limit(50);
+  let rows: unknown = current.data;
+  if (current.error) {
+    if (!isMissingColumn(current.error, 'username') && !isMissingColumn(current.error, 'reply_to_id')) throw new Error(current.error.message);
+    rows = must(await db
       .from('notifications')
       .select('id,recipient_id,actor_id,post_id,kind,created_at,read_at,actor:profiles!notifications_actor_id_fkey(id,name,colour,photo_url,avatar),post:posts(id,body,kind,parent_id)')
       .order('created_at', { ascending: false })
-      .limit(50),
-  ) as unknown as (Omit<AppNotification, 'actor' | 'post'> & {
-    actor: AppNotification['actor'] | AppNotification['actor'][];
-    post: AppNotification['post'] | AppNotification['post'][];
-  })[];
-  return rows.map((n) => ({
-    ...n,
-    actor: Array.isArray(n.actor) ? n.actor[0] ?? null : n.actor,
-    post: Array.isArray(n.post) ? n.post[0] ?? null : n.post,
-  }));
+      .limit(50));
+  }
+  return (rows as unknown as (Omit<AppNotification, 'actor' | 'post'> & {
+    actor: (Omit<NonNullable<AppNotification['actor']>, 'username'> & { username?: string }) | (Omit<NonNullable<AppNotification['actor']>, 'username'> & { username?: string })[] | null;
+    post: (Omit<NonNullable<AppNotification['post']>, 'reply_to_id'> & { reply_to_id?: string | null }) | (Omit<NonNullable<AppNotification['post']>, 'reply_to_id'> & { reply_to_id?: string | null })[] | null;
+  })[]).map((n) => {
+    const actor = Array.isArray(n.actor) ? n.actor[0] ?? null : n.actor;
+    const post = Array.isArray(n.post) ? n.post[0] ?? null : n.post;
+    return {
+      ...n,
+      actor: actor ? { ...actor, username: actor.username ?? defaultUsername(actor.id, actor.name) } : null,
+      post: post ? { ...post, reply_to_id: post.reply_to_id ?? (post.kind === 'reply' ? post.parent_id : null) } : null,
+    };
+  });
 }
 
 export async function markNotificationRead(id: string) {

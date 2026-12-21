@@ -12,54 +12,32 @@ The public VAPID key is defined in `web/src/lib/config.ts`, so Vercel does not n
 
 ## Supabase backend
 
-1. Apply all task reminder migrations to the production Supabase project, in timestamp order:
+1. Set `VAPID_PUBLIC_KEY` to the public key in `web/src/lib/config.ts`, `VAPID_PRIVATE_KEY` to its matching private key, and `VAPID_SUBJECT` to an operator contact. `.env.push.local` is ignored and can be used with the Supabase CLI; never commit the private key.
+
+2. Create a random 256-bit `TASK_REMINDER_CRON_SECRET`. Set it as an Edge Function secret and create a Supabase Vault entry named `task_reminder_cron_secret` with the same value. Keep it out of the repo. The scheduled request signs a short-lived timestamp with this secret, so the secret itself is not stored in the cron job or sent in request headers.
+
+3. Deploy both Edge Functions from this repo. Keep JWT verification enabled for `send-task-reminder-test`. `supabase/config.toml` disables gateway JWT verification only for `send-task-reminders`; the function verifies the HMAC signature itself.
+
+   ```powershell
+   supabase functions deploy send-task-reminder-test --project-ref YOUR_PROJECT_REF --use-api
+   supabase functions deploy send-task-reminders --project-ref YOUR_PROJECT_REF --use-api
+   ```
+
+4. Apply the task reminder migrations to a new project in timestamp order. For an existing project, apply only migrations that have not already been applied:
+
    - `supabase/migrations/20261219000000_task_reminders.sql`
    - `supabase/migrations/20261220000000_task_reminder_copy_rotation.sql`
    - `supabase/migrations/20261221000000_task_reminder_test_cooldown.sql`
+   - `supabase/migrations/20261221000100_schedule_task_reminders.sql`
    - `supabase/migrations/20261222000000_task_reminder_adaptive_feedback.sql`
    - `supabase/migrations/20261223000000_task_reminder_next_activity.sql`
-2. In Supabase Edge Function secrets, set `VAPID_PUBLIC_KEY` to the exact public key in `web/src/lib/config.ts`, `VAPID_PRIVATE_KEY` to the matching private key from the ignored `.env.push.local`, and `VAPID_SUBJECT` to a real operator contact such as `mailto:you@example.com`.
 
-   Or, after replacing the example `VAPID_SUBJECT` in `.env.push.local`, set the file's values with the CLI:
+   The schedule migration enables `pg_cron`, `pg_net`, and `pgcrypto`, then creates the every-minute job. It requires the Vault secret from step 2 first. The existing production project's migration ledger has entries absent from this repo; do not reset or repair that history to deploy this job. Check the live schema and apply only the missing migration file.
 
-   ```powershell
-   supabase secrets set --env-file .env.push.local
-   ```
-
-   Supabase provides `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` to Edge Functions. Keep the service-role key and VAPID private key in Supabase secrets or Vault, never in the web app, Vercel frontend variables, or source control.
-
-3. Deploy both Edge Functions in the Supabase Dashboard. Open **Edge Functions** in the same project used by `web/src/lib/config.ts`. Create `send-task-reminder-test` through the editor if it is missing, using `supabase/functions/send-task-reminder-test/index.ts`; update the existing `send-task-reminders` function from `supabase/functions/send-task-reminders/index.ts`. Deploy each function and confirm the exact slugs appear in the Functions list. Keep user JWT verification enabled for the test sender.
-
-4. In the Supabase Dashboard, enable `pg_cron`, `pg_net` and `vault`. Store the project URL and service-role key in Vault:
-
-   ```sql
-   select vault.create_secret('https://YOUR_PROJECT_REF.supabase.co', 'task_reminder_project_url');
-   select vault.create_secret('YOUR_SERVICE_ROLE_KEY', 'task_reminder_service_key');
-   ```
-
-5. Schedule the Edge Function every minute:
-
-   ```sql
-   select cron.schedule(
-     'send-task-reminders-every-minute',
-     '* * * * *',
-     $$
-       select net.http_post(
-         url := (select decrypted_secret from vault.decrypted_secrets where name = 'task_reminder_project_url') || '/functions/v1/send-task-reminders',
-         headers := jsonb_build_object(
-           'Content-Type', 'application/json',
-           'Authorization', 'Bearer ' || (select decrypted_secret from vault.decrypted_secrets where name = 'task_reminder_service_key')
-         ),
-         body := '{}'::jsonb
-       );
-     $$
-   );
-   ```
-
-   Check `cron.job_run_details` and Edge Function logs. Remove the job with `select cron.unschedule('send-task-reminders-every-minute');`.
+5. Verify that `cron.job` contains the active `send-task-reminders-every-minute` job and that recent `net._http_response` entries have status 200. Remove the job with `select cron.unschedule('send-task-reminders-every-minute');`.
 
 ## Test
 
-Automated reminder logic tests are included in `npm test`. They cover skipping completed/empty blocks, choosing the active or next unfinished block, task-specific copy, truncation, novelty recovery, and adaptation toward message styles followed by task completion. Apply both new reminder migrations before deploying the Edge Function. Historical sends from before the adaptive feedback migration remain usable for novelty, but only sends with `sent_at` can count as outcomes.
+Automated reminder logic tests are included in `npm test`. They cover skipping completed/empty blocks, choosing the active or next unfinished block, task-specific copy, truncation, novelty recovery, and adaptation toward message styles followed by task completion. Historical sends from before the adaptive feedback migration remain usable for novelty, but only sends with `sent_at` can count as outcomes.
 
 For an immediate push test, first run `npm run check`. In **Me → Reminders**, enable notifications on the device, then tap **Send test notification**. It sends a real push through Supabase to that device and can be used once per minute. The function's browser `OPTIONS` preflight must return 2xx and allow `POST`, `authorization`, `apikey`, `content-type`, and `x-client-info`. For a scheduled test, add a temporary block starting at the next quarter-hour with an unfinished task and save it. The routine editor updates today's open day. Keep the browser open and wait up to two minutes after the block starts; the notification should name the block and include the unfinished task. Mark every task in another test block complete before its start time; no notification should arrive for that block. Remove temporary blocks after testing. For a background test, repeat with the browser closed. On iPhone or iPad, install the Vercel site from Safari's **Add to Home Screen** before enabling notifications.
