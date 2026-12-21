@@ -100,7 +100,7 @@ Deno.serve(async (request) => {
   webpush.setVapidDetails(subject, publicKey, privateKey);
   try {
     await webpush.sendNotification(subscription.subscription, JSON.stringify({
-      title: 'Test notification',
+      title: 'Simulation Routine',
       body: 'Task reminders are working on this device.',
       tag: `task-reminder-test:${crypto.randomUUID()}`,
       url: '/#/me',

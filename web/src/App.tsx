@@ -288,7 +288,7 @@ function Shell() {
         </div>
       </aside>
 
-      <NotificationCenter />
+      <NotificationCenter key={me.id} userId={me.id} />
 
       <AnimatePresence mode="wait" initial={false}>
         <motion.div key={key} exit={{ opacity: 0, y: -6, transition: { duration: 0.14 } }}>

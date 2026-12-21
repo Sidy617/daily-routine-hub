@@ -1,8 +1,12 @@
 # Team activity notifications
 
-New Board lines create an in-app notification for each other team member. Tagged people receive a tag notification in place of the general post notification. A reply notifies the original line's author. Authors never notify themselves. Replies and tags keep the existing bell badge, live update, haptic, and mark-read behavior.
+New Board lines create an in-app notification for each other team member. Tagged people receive a tag notification in place of the general post notification. A reply notifies the author of its parent line. Authors never notify themselves. Activity appears in the bell by default; no browser permission is needed for in-app notifications.
 
-Browser pushes are optional per device in **Me → Notifications → Team activity**. They are off by default and independent from task reminders. Pushes are sent by the existing minute scheduler, only for unread team notifications created after that device enabled team activity, and are retried safely per notification and device. Notifications older than 24 hours are not pushed. Opening a push takes the person to the post or reply thread.
+**Me → Notifications → Team notifications** shows that in-app activity is on. **Team activity push** is an optional per-device setting and is off until a person enables it. Task reminders are independent.
+
+Browser pushes use **Simulation Routine** as their title and keep a unique notification tag for each event. A new post, reply or tag therefore does not replace an earlier unopened card. The operating system may visually group cards from the same app or site, but that presentation varies by platform. Pushes are sent by the existing minute scheduler, only for unread team notifications created after that device enabled team activity. Delivery is retried safely per notification and device; notifications older than 24 hours are not pushed. Opening a push takes the person to the relevant post or reply thread.
+
+The bell's **What's new** section announces app features separately from team activity. Add a concise entry to `web/src/lib/app-updates.ts` when releasing a feature. Seen announcements are saved per account on that browser/device.
 
 Apply these migrations in order after the existing notification and task-reminder migrations:
 
