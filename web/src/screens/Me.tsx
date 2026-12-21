@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ALargeSmall, Archive, BellRing, Camera, Check as CheckIcon, ChevronLeft, History, ImageUp, LogOut, Palette, Plus, Radio, Send, Sparkles, Trash2, Users } from 'lucide-react';
+import { ALargeSmall, Archive, BellRing, Camera, Check as CheckIcon, ChevronLeft, History, ImageUp, LogOut, MessageCircle, Palette, Plus, Radio, Send, Sparkles, Trash2, Users } from 'lucide-react';
 import { VAPID_PUBLIC_KEY } from '@/lib/config';
-import { clearMyPhoto, db, getBlocks, importDays, removeTaskReminderSubscription, saveRoutine, saveTaskReminderSubscription, sendTaskReminderTest, setMyPhoto, setTeamSharing, syncTaskReminderTimezone, updateProfile } from '@/lib/api';
+import { clearMyPhoto, db, getBlocks, getPushNotificationPreferences, importDays, replacePushSubscription, saveRoutine, saveTaskReminderSubscription, saveTeamActivitySubscription, sendTaskReminderTest, setMyPhoto, setPushNotificationChannel, setTeamSharing, updateProfile } from '@/lib/api';
 import { CHARACTERS, CHARACTER_NAMES, TONES, TONE_SWATCHES, avatarKey, avatarUrl, splitKey, squarePhoto } from '@/lib/avatars';
 import { PERSON_COLOURS, TILE } from '@/lib/colours';
 import { QUARTER_HOURS, hm, todayISO } from '@/lib/dates';
@@ -161,8 +161,8 @@ export function Me({ me, team, onProfile, openDay }: { me: Profile; team: Team; 
         </motion.div>
 
         <motion.div variants={stagger.item}>
-          <Group title="Reminders">
-            <TaskRemindersRow userId={me.id} />
+          <Group title="Notifications">
+            <PushNotificationRows userId={me.id} />
           </Group>
         </motion.div>
 
@@ -222,6 +222,15 @@ export function Me({ me, team, onProfile, openDay }: { me: Profile; team: Team; 
   );
 }
 
+function PushNotificationRows({ userId }: { userId: string }) {
+  return (
+    <>
+      <TaskRemindersRow userId={userId} />
+      <TeamActivityRow userId={userId} />
+    </>
+  );
+}
+
 function TaskRemindersRow({ userId }: { userId: string }) {
   const [enabled, setEnabled] = useState(false);
   const [permission, setPermission] = useState<NotificationPermission | 'unsupported'>(() =>
@@ -249,14 +258,15 @@ function TaskRemindersRow({ userId }: { userId: string }) {
         setPermission(Notification.permission);
         const subscription = usesCurrentVapidKey(existing)
           ? existing
-          : await refreshTaskReminderSubscription(registration, userId, existing, setRefreshing);
+          : await refreshPushSubscription(registration, userId, existing, setRefreshing);
         if (!live) return;
-        const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-        setEnabled(await syncTaskReminderTimezone(subscription.endpoint, timezone));
+        const preferences = await getPushNotificationPreferences(subscription.endpoint, Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
+        if (!live) return;
+        setEnabled(preferences.taskRemindersEnabled);
       } catch (error) {
         if (!live) return;
         setEnabled(false);
-        toast(taskReminderError(error), true);
+        toast(pushNotificationError(error), true);
       }
     })();
     return () => { live = false; };
@@ -271,9 +281,8 @@ function TaskRemindersRow({ userId }: { userId: string }) {
         const registration = await navigator.serviceWorker.getRegistration();
         const subscription = await registration?.pushManager.getSubscription();
         if (subscription) {
-          const endpoint = subscription.endpoint;
-          await subscription.unsubscribe();
-          await removeTaskReminderSubscription(endpoint);
+          const keepSubscription = await setPushNotificationChannel(subscription.endpoint, 'task_reminders_enabled', false);
+          if (!keepSubscription) await subscription.unsubscribe();
         }
         setEnabled(false);
         toast('Task reminders turned off on this device');
@@ -288,12 +297,12 @@ function TaskRemindersRow({ userId }: { userId: string }) {
       const existing = await registration.pushManager.getSubscription();
       const subscription = existing && usesCurrentVapidKey(existing)
         ? existing
-        : await refreshTaskReminderSubscription(registration, userId, existing, setRefreshingSubscription);
+        : await refreshPushSubscription(registration, userId, existing, setRefreshingSubscription);
       await saveTaskReminderSubscription(userId, subscription.toJSON(), Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
       setEnabled(true);
       toast('Task reminders enabled on this device');
     } catch (error) {
-      toast(taskReminderError(error), true);
+      toast(pushNotificationError(error), true);
     } finally {
       setBusyAction(null);
     }
@@ -311,14 +320,16 @@ function TaskRemindersRow({ userId }: { userId: string }) {
       }
       let current = subscription;
       if (!usesCurrentVapidKey(current)) {
-        current = await refreshTaskReminderSubscription(registration, userId, current, setRefreshingSubscription);
+        current = await refreshPushSubscription(registration, userId, current, setRefreshingSubscription);
+        await saveTaskReminderSubscription(userId, current.toJSON(), Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
         setEnabled(true);
       }
       try {
         await sendTaskReminderTest(current.endpoint);
       } catch (error) {
         if (!(error instanceof Error) || !/push service rejected this device subscription/i.test(error.message)) throw error;
-        current = await refreshTaskReminderSubscription(registration, userId, current, setRefreshingSubscription);
+        current = await refreshPushSubscription(registration, userId, current, setRefreshingSubscription);
+        await saveTaskReminderSubscription(userId, current.toJSON(), Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
         setEnabled(true);
         await sendTaskReminderTest(current.endpoint);
         toast('Device refreshed and test notification sent');
@@ -326,7 +337,7 @@ function TaskRemindersRow({ userId }: { userId: string }) {
       }
       toast('Test notification sent to this device');
     } catch (error) {
-      const message = taskReminderError(error);
+      const message = pushNotificationError(error);
       if (/not subscribed|subscription expired/i.test(message)) setEnabled(false);
       toast(message, true);
     } finally {
@@ -370,12 +381,112 @@ function TaskRemindersRow({ userId }: { userId: string }) {
   );
 }
 
-function taskReminderError(error: unknown): string {
-  const message = error instanceof Error ? error.message : '';
-  if (/PGRST205|task_reminder_subscriptions|schema cache|could not find the table/i.test(message)) {
-    return 'Task reminders are not deployed yet. Apply the task reminder migrations to Supabase, then try again.';
+function TeamActivityRow({ userId }: { userId: string }) {
+  const [enabled, setEnabled] = useState(false);
+  const [permission, setPermission] = useState<NotificationPermission | 'unsupported'>(() =>
+    typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported',
+  );
+  const [busy, setBusy] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const supported = typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && window.isSecureContext;
+
+  useEffect(() => {
+    if (!supported) return;
+    let live = true;
+    const setRefreshState = (value: boolean) => { if (live) setRefreshing(value); };
+    void (async () => {
+      try {
+        const registration = await navigator.serviceWorker.getRegistration();
+        if (!registration || !live) return;
+        const existing = await registration.pushManager.getSubscription();
+        if (!existing || !live) return;
+        setPermission(Notification.permission);
+        const subscription = usesCurrentVapidKey(existing)
+          ? existing
+          : await refreshPushSubscription(registration, userId, existing, setRefreshState);
+        const preferences = await getPushNotificationPreferences(subscription.endpoint, Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
+        if (live) setEnabled(preferences.teamActivityEnabled);
+      } catch (error) {
+        if (!live) return;
+        setEnabled(false);
+        toast(pushNotificationError(error), true);
+      }
+    })();
+    return () => { live = false; };
+  }, [supported, userId]);
+
+  async function setTeamActivity(next: boolean) {
+    if (busy || refreshing) return;
+    setBusy(true);
+    try {
+      if (!supported) throw new Error('Browser notifications are not available here. On iPhone, add the app to your Home Screen first.');
+      if (!next) {
+        const registration = await navigator.serviceWorker.getRegistration();
+        const subscription = await registration?.pushManager.getSubscription();
+        if (subscription) {
+          const keepSubscription = await setPushNotificationChannel(subscription.endpoint, 'team_activity_enabled', false);
+          if (!keepSubscription) await subscription.unsubscribe();
+        }
+        setEnabled(false);
+        toast('Team activity pushes turned off on this device');
+        return;
+      }
+
+      const nextPermission = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+      setPermission(nextPermission);
+      if (nextPermission !== 'granted') throw new Error(nextPermission === 'denied' ? 'Allow notifications in your browser settings, then try again.' : 'Notification permission was not granted.');
+
+      const registration = await navigator.serviceWorker.register('/service-worker.js');
+      let subscription = await registration.pushManager.getSubscription();
+      if (subscription && !usesCurrentVapidKey(subscription)) {
+        subscription = await refreshPushSubscription(registration, userId, subscription, setRefreshing);
+      }
+      if (!subscription) {
+        subscription = await registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: decodeBase64Url(VAPID_PUBLIC_KEY),
+        });
+      }
+      await saveTeamActivitySubscription(userId, subscription.toJSON(), Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
+      setEnabled(true);
+      toast('Team activity pushes enabled on this device');
+    } catch (error) {
+      toast(pushNotificationError(error), true);
+    } finally {
+      setBusy(false);
+    }
   }
-  return message || 'Could not update task reminders.';
+
+  const detail = !supported
+    ? 'Not available in this browser'
+    : refreshing
+      ? 'Refreshing this device…'
+      : busy
+        ? enabled ? 'Turning team activity off…' : 'Setting up team activity…'
+        : enabled
+          ? 'On for this device'
+          : permission === 'denied'
+            ? 'Blocked in browser settings'
+            : 'Posts, replies and tags';
+
+  return (
+    <Row
+      icon={<MessageCircle />}
+      tile={TILE.green}
+      label="Team activity"
+      sub={detail}
+      below={<span className="text-sub text-ink-2">Adds a browser push for team posts, replies and tags. Bell notifications stay on.</span>}
+      control={<Switch aria-label="Team activity browser notifications" checked={enabled} disabled={busy || refreshing || !supported} onCheckedChange={setTeamActivity} />}
+    />
+  );
+}
+
+function pushNotificationError(error: unknown): string {
+  const message = error instanceof Error ? error.message : '';
+  if (/PGRST205|task_reminder_subscriptions|team_activity_enabled|task_reminders_enabled|schema cache|could not find the table/i.test(message)) {
+    return 'Browser notifications are not deployed yet. Apply the notification migrations to Supabase, then try again.';
+  }
+  return message || 'Could not update browser notifications.';
 }
 
 function usesCurrentVapidKey(subscription: PushSubscription): boolean {
@@ -386,26 +497,39 @@ function usesCurrentVapidKey(subscription: PushSubscription): boolean {
   return actual.length === expected.length && actual.every((byte, index) => byte === expected[index]);
 }
 
-async function refreshTaskReminderSubscription(
+let pushSubscriptionRefresh: Promise<PushSubscription> | null = null;
+
+async function refreshPushSubscription(
   registration: ServiceWorkerRegistration,
   userId: string,
   previous: PushSubscription | null,
   setRefreshing: (refreshing: boolean) => void,
 ): Promise<PushSubscription> {
-  setRefreshing(true);
-  try {
-    if (previous) {
-      await previous.unsubscribe();
+  if (pushSubscriptionRefresh) {
+    setRefreshing(true);
+    try {
+      return await pushSubscriptionRefresh;
+    } finally {
+      setRefreshing(false);
     }
+  }
+  setRefreshing(true);
+  const refresh = (async () => {
+    if (previous) await previous.unsubscribe();
     const subscription = await registration.pushManager.subscribe({
       userVisibleOnly: true,
       applicationServerKey: decodeBase64Url(VAPID_PUBLIC_KEY),
     });
-    const writes = [saveTaskReminderSubscription(userId, subscription.toJSON(), Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC')];
-    if (previous && previous.endpoint !== subscription.endpoint) writes.push(removeTaskReminderSubscription(previous.endpoint));
-    await Promise.all(writes);
+    if (previous) {
+      await replacePushSubscription(userId, previous.endpoint, subscription.toJSON(), Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
+    }
     return subscription;
+  })();
+  pushSubscriptionRefresh = refresh;
+  try {
+    return await refresh;
   } finally {
+    if (pushSubscriptionRefresh === refresh) pushSubscriptionRefresh = null;
     setRefreshing(false);
   }
 }

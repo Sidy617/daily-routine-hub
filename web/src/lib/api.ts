@@ -332,18 +332,93 @@ export async function saveTaskReminderSubscription(userId: string, subscription:
     endpoint: subscription.endpoint,
     subscription,
     timezone,
+    task_reminders_enabled: true,
   }, { onConflict: 'endpoint' }));
+}
+
+export async function saveTeamActivitySubscription(userId: string, subscription: PushSubscriptionJSON, timezone: string) {
+  if (!subscription.endpoint || !subscription.keys?.auth || !subscription.keys.p256dh) throw new Error('The browser returned an incomplete push subscription.');
+  const existing = must(await db.from('task_reminder_subscriptions')
+    .select('task_reminders_enabled')
+    .eq('endpoint', subscription.endpoint)
+    .maybeSingle()) as { task_reminders_enabled: boolean } | null;
+  must(await db.from('task_reminder_subscriptions').upsert({
+    user_id: userId,
+    endpoint: subscription.endpoint,
+    subscription,
+    timezone,
+    task_reminders_enabled: existing?.task_reminders_enabled ?? false,
+    team_activity_enabled: true,
+  }, { onConflict: 'endpoint' }));
+}
+
+export type PushNotificationPreferences = {
+  taskRemindersEnabled: boolean;
+  teamActivityEnabled: boolean;
+};
+
+export async function getPushNotificationPreferences(endpoint: string, timezone: string): Promise<PushNotificationPreferences> {
+  const row = must(await db.from('task_reminder_subscriptions')
+    .select('id,timezone,task_reminders_enabled,team_activity_enabled')
+    .eq('endpoint', endpoint)
+    .maybeSingle()) as {
+      id: string;
+      timezone: string;
+      task_reminders_enabled: boolean;
+      team_activity_enabled: boolean;
+    } | null;
+  if (!row) return { taskRemindersEnabled: false, teamActivityEnabled: false };
+  if (row.timezone !== timezone) must(await db.from('task_reminder_subscriptions').update({ timezone }).eq('id', row.id));
+  return {
+    taskRemindersEnabled: row.task_reminders_enabled,
+    teamActivityEnabled: row.team_activity_enabled,
+  };
+}
+
+export async function setPushNotificationChannel(
+  endpoint: string,
+  channel: 'task_reminders_enabled' | 'team_activity_enabled',
+  enabled: boolean,
+): Promise<boolean> {
+  must(await db.from('task_reminder_subscriptions').update({ [channel]: enabled }).eq('endpoint', endpoint));
+  const row = must(await db.from('task_reminder_subscriptions')
+    .select('id,task_reminders_enabled,team_activity_enabled')
+    .eq('endpoint', endpoint)
+    .maybeSingle()) as { id: string; task_reminders_enabled: boolean; team_activity_enabled: boolean } | null;
+  if (!row) return false;
+  if (!row.task_reminders_enabled && !row.team_activity_enabled) {
+    await removeTaskReminderSubscription(endpoint);
+    return false;
+  }
+  return true;
+}
+
+export async function replacePushSubscription(
+  userId: string,
+  previousEndpoint: string,
+  subscription: PushSubscriptionJSON,
+  timezone: string,
+) {
+  if (!subscription.endpoint || !subscription.keys?.auth || !subscription.keys.p256dh) throw new Error('The browser returned an incomplete push subscription.');
+  const previous = must(await db.from('task_reminder_subscriptions')
+    .select('task_reminders_enabled,team_activity_enabled')
+    .eq('endpoint', previousEndpoint)
+    .maybeSingle()) as { task_reminders_enabled: boolean; team_activity_enabled: boolean } | null;
+  if (previous?.task_reminders_enabled || previous?.team_activity_enabled) {
+    must(await db.from('task_reminder_subscriptions').upsert({
+      user_id: userId,
+      endpoint: subscription.endpoint,
+      subscription,
+      timezone,
+      task_reminders_enabled: previous.task_reminders_enabled,
+      team_activity_enabled: previous.team_activity_enabled,
+    }, { onConflict: 'endpoint' }));
+  }
+  if (previousEndpoint !== subscription.endpoint) await removeTaskReminderSubscription(previousEndpoint);
 }
 
 export async function removeTaskReminderSubscription(endpoint: string) {
   must(await db.from('task_reminder_subscriptions').delete().eq('endpoint', endpoint));
-}
-
-export async function syncTaskReminderTimezone(endpoint: string, timezone: string): Promise<boolean> {
-  const row = must(await db.from('task_reminder_subscriptions').select('id,timezone').eq('endpoint', endpoint).maybeSingle()) as { id: string; timezone: string } | null;
-  if (!row) return false;
-  if (row.timezone !== timezone) must(await db.from('task_reminder_subscriptions').update({ timezone }).eq('id', row.id));
-  return true;
 }
 
 export async function sendTaskReminderTest(endpoint: string): Promise<void> {

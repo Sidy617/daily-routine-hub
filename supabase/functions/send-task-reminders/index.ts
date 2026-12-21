@@ -8,6 +8,17 @@ type ReminderSubscription = {
   user_id: string;
   subscription: PushSubscriptionJSON;
   timezone: string;
+  task_reminders_enabled: boolean;
+  team_activity_enabled: boolean;
+  team_activity_enabled_at: string | null;
+};
+type TeamNotificationRow = {
+  notification_id: string;
+  kind: 'post' | 'tag' | 'reply';
+  post_id: string;
+  actor_name: string;
+  post_body: string;
+  parent_id: string | null;
 };
 type DayRow = { id: string; user_id: string; date: string };
 type DayBlock = { id: string; day_id: string; user_id: string; name: string; starts: string; ends: string; position: number };
@@ -82,20 +93,73 @@ Deno.serve(async (request) => {
   const db = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
   const { data: subscriptions, error: subscriptionError } = await db
     .from('task_reminder_subscriptions')
-    .select('id,user_id,subscription,timezone');
+    .select('id,user_id,subscription,timezone,task_reminders_enabled,team_activity_enabled,team_activity_enabled_at');
   if (subscriptionError) return json({ error: subscriptionError.message }, 500);
   if (!subscriptions?.length) return json({ sent: 0, checked: 0 });
 
   const now = new Date();
+  let sent = 0;
+  for (const subscription of subscriptions as ReminderSubscription[]) {
+    if (!subscription.team_activity_enabled || !subscription.team_activity_enabled_at) continue;
+    const { data: notifications, error: notificationError } = await db
+      .rpc('pending_team_notifications_for_push', { p_subscription_id: subscription.id });
+    if (notificationError) return json({ error: notificationError.message }, 500);
+
+    for (const row of (notifications ?? []) as unknown as TeamNotificationRow[]) {
+      const { data: claimed, error: claimError } = await db.rpc('claim_team_notification_push', {
+        p_notification_id: row.notification_id,
+        p_subscription_id: subscription.id,
+      });
+      if (claimError) return json({ error: claimError.message }, 500);
+      if (!claimed) continue;
+
+      const actorName = row.actor_name || 'A teammate';
+      const title = row.kind === 'tag'
+        ? `${actorName} tagged you`
+        : row.kind === 'reply'
+          ? `${actorName} replied to your line`
+          : `${actorName} posted to the Board`;
+      const body = row.post_body.replace(/\s+/g, ' ').trim().slice(0, 180) || 'Open the team Board to see the update.';
+      const postId = row.kind === 'reply' && row.parent_id ? row.parent_id : row.post_id;
+      try {
+        await webpush.sendNotification(subscription.subscription, JSON.stringify({
+          title,
+          body,
+          tag: `team-activity:${row.notification_id}`,
+          url: `/#/team/board/${postId}`,
+        }), { TTL: 86_400, urgency: 'normal' });
+        const { error: sentAtError } = await db.from('team_notification_push_deliveries')
+          .update({ sent_at: new Date().toISOString() })
+          .eq('notification_id', row.notification_id)
+          .eq('subscription_id', subscription.id);
+        if (sentAtError) console.error('Team activity push sent but delivery tracking failed', sentAtError.message);
+        sent++;
+      } catch (error) {
+        const statusCode = (error as { statusCode?: number }).statusCode;
+        if (statusCode === 404 || statusCode === 410) {
+          await db.from('task_reminder_subscriptions').delete().eq('id', subscription.id);
+        } else {
+          await db.from('team_notification_push_deliveries')
+            .delete()
+            .eq('notification_id', row.notification_id)
+            .eq('subscription_id', subscription.id);
+        }
+        console.error('Team activity push failed', statusCode ?? 'unknown status');
+      }
+    }
+  }
+
+  const taskSubscriptions = (subscriptions as ReminderSubscription[]).filter((subscription) => subscription.task_reminders_enabled);
+  if (!taskSubscriptions.length) return json({ sent, checked: subscriptions.length });
   const previousMinute = new Date(now.getTime() - 60_000);
-  const currentContexts = (subscriptions as ReminderSubscription[]).flatMap((subscription) => {
+  const currentContexts = taskSubscriptions.flatMap((subscription) => {
     try {
       return [{ subscription, ...localParts(subscription.timezone, now) }];
     } catch {
       return [];
     }
   });
-  const contexts = (subscriptions as ReminderSubscription[]).flatMap((subscription) => {
+  const contexts = taskSubscriptions.flatMap((subscription) => {
     try {
       return [now, previousMinute].map((clock) => ({ subscription, ...localParts(subscription.timezone, clock) }));
     } catch {
@@ -119,7 +183,7 @@ Deno.serve(async (request) => {
   }
 
   const dayIds = [...new Set([...dayByPair.values()].map((day) => day.id))];
-  if (!dayIds.length) return json({ sent: 0, checked: subscriptions.length });
+  if (!dayIds.length) return json({ sent, checked: subscriptions.length });
   const [blockResult, taskResult] = await Promise.all([
     db.from('day_blocks').select('id,day_id,user_id,name,starts,ends,position').in('day_id', dayIds),
     db.from('tasks').select('id,day_block_id,text,status,position').in('day_id', dayIds).neq('status', 'done'),
@@ -141,12 +205,11 @@ Deno.serve(async (request) => {
   }
   const blocks = blockResult.data as DayBlock[];
 
-  let sent = 0;
   const historyByUser = new Map<string, ReminderDeliveryHistory[]>();
   const historySince = new Date(now.getTime() - 90 * 24 * 60 * 60_000).toISOString();
   async function recentDeliveriesForUser(userId: string): Promise<{ history: ReminderDeliveryHistory[]; error: string | null }> {
     if (historyByUser.has(userId)) return { history: historyByUser.get(userId) ?? [], error: null };
-    const userSubscriptionIds = (subscriptions as ReminderSubscription[])
+    const userSubscriptionIds = taskSubscriptions
       .filter((subscription) => subscription.user_id === userId)
       .map((subscription) => subscription.id);
     const [deliveryResult, activityResult] = await Promise.all([
