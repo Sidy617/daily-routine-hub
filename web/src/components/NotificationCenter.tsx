@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { AtSign, Bell, CheckCheck, MessageCircle } from 'lucide-react';
+import { AtSign, Bell, CheckCheck, MessageCircle, MessageSquare } from 'lucide-react';
 import { getNotifications, markAllNotificationsRead, markNotificationRead } from '@/lib/api';
 import { clock, toISO } from '@/lib/dates';
 import { haptic } from '@/lib/haptics';
@@ -23,7 +23,9 @@ function relativeTime(value: string) {
 
 function titleFor(n: AppNotification) {
   const name = n.actor ? `@${mentionHandle(n.actor)}` : 'Someone';
-  return n.kind === 'tag' ? `${name} tagged you` : `${name} replied to your comment`;
+  if (n.kind === 'tag') return `${name} tagged you`;
+  if (n.kind === 'reply') return `${name} replied to your comment`;
+  return `${name} posted to the Board`;
 }
 
 export function NotificationCenter() {
@@ -112,7 +114,7 @@ export function NotificationCenter() {
                   <span className="relative mt-0.5">
                     <Avatar person={n.actor ?? { name: '?', colour: 'var(--tint)' }} size={38} />
                     <span className="absolute -right-1 -bottom-1 grid size-5 place-items-center rounded-full bg-fill ring-2 ring-[var(--glass-strong)]">
-                      {n.kind === 'tag' ? <AtSign className="size-3.5 text-tint" /> : <MessageCircle className="size-3.5 text-tint" />}
+                      {n.kind === 'tag' ? <AtSign className="size-3.5 text-tint" /> : n.kind === 'post' ? <MessageSquare className="size-3.5 text-tint" /> : <MessageCircle className="size-3.5 text-tint" />}
                     </span>
                   </span>
                   <span className="min-w-0 flex-1">

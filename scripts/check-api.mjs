@@ -72,6 +72,24 @@ await probe('columns task_reminder_deliveries?select=sent_at,rewarded_at', await
 await probe('table task_reminder_activity_states', await fetch(
   `${url}/rest/v1/task_reminder_activity_states?select=subscription_id&limit=0`, { headers },
 ));
+await probe('table team_notification_push_deliveries', await fetch(
+  `${url}/rest/v1/team_notification_push_deliveries?select=notification_id,subscription_id,sent_at&limit=0`, { headers },
+));
+await probe('columns task_reminder_subscriptions?select=task_reminders_enabled,team_activity_enabled,team_activity_enabled_at', await fetch(
+  `${url}/rest/v1/task_reminder_subscriptions?select=task_reminders_enabled,team_activity_enabled,team_activity_enabled_at&limit=0`, { headers },
+));
+await probe('action claim_team_notification_push', await fetch(
+  `${url}/rest/v1/rpc/claim_team_notification_push`, {
+    method: 'POST', headers,
+    body: JSON.stringify({ p_notification_id: null, p_subscription_id: null }),
+  },
+));
+await probe('action pending_team_notifications_for_push', await fetch(
+  `${url}/rest/v1/rpc/pending_team_notifications_for_push`, {
+    method: 'POST', headers,
+    body: JSON.stringify({ p_subscription_id: null }),
+  },
+));
 await probe('table task_reminder_test_cooldowns', await fetch(
   `${url}/rest/v1/task_reminder_test_cooldowns?select=subscription_id&limit=0`, { headers },
 ));
@@ -123,4 +141,4 @@ if (fails.length) {
   console.error(`\n${fails.length} missing in the live Supabase deployment: ${fails.join(', ')}. Deploy the required schema and Edge Function changes before merging.`);
   process.exit(1);
 }
-console.log(`\napi ok: ${tables.length} tables, ${embeds.length} links, ${selects.length} column lists, ${rpcs.length} actions, 11 reminder-function checks`);
+console.log(`\napi ok: ${tables.length} tables, ${embeds.length} links, ${selects.length} column lists, ${rpcs.length + 2} actions, 15 reminder-function checks`);
