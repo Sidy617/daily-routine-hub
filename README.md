@@ -32,6 +32,14 @@ This web application organizes a high-intensity daily schedule into dedicated ti
 - **Export Engine:** Native HTML5 Canvas / SVG rendering + CSS `@media print`
 - **Hosting:** Static deployment on Vercel (auto-synced with GitHub)
 
+## Current app
+
+The current Simulation Routine app is the React application in `web/`, backed by Supabase. The original single-file design remains at the root and is served at `/original/`.
+
+Team posts, replies, and tags appear in the in-app bell by default. Browser push is optional per device. The bell separates team activity from app feature announcements in **What's new**. Add a short announcement to `web/src/lib/app-updates.ts` when shipping a feature; the seen state is stored on each account's browser/device.
+
+See [team notification behavior and deployment notes](docs/team-notifications.md) for delivery details.
+
 ## Project Structure
 
 ```text
